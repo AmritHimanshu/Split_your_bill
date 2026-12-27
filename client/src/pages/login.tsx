@@ -45,8 +45,8 @@ function Login() {
       }
     };
 
-    if (userState) logOut();
-  }, [BASE_URL, dispatch, userState]);
+    logOut();
+  }, [BASE_URL, dispatch]);
 
   const loginUser = async (e: any) => {
     e.preventDefault();

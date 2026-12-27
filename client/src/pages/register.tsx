@@ -36,8 +36,8 @@ function Register() {
       }
     };
 
-    if (userState) logOut();
-  }, [BASE_URL, dispatch, userState]);
+    logOut();
+  }, [BASE_URL, dispatch]);
 
   const [visible, setVisible] = useState(false);
   const [cvisible, setCVisible] = useState(false);

@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
@@ -35,38 +34,38 @@ function Sidebar() {
 
   useEffect(() => {
     const getBills = async () => {
-    setIsFetching(true);
+      setIsFetching(true);
 
-    try {
-      const res = await fetch(`${BASE_URL}/${GET_BILLS}`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "include",
-      });
+      try {
+        const res = await fetch(`${BASE_URL}/${GET_BILLS}`, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+        });
 
-      if (res.status === 401) {
-        router.push(LOGIN);
-      }
+        if (res.status === 401) {
+          router.push(LOGIN);
+        }
 
-      const data = await res.json();
+        const data = await res.json();
 
-      if (res.status !== 200) {
-        setMessage({ text: data.error, type: "error" });
-        const error = new Error(data.error);
-        throw error;
-      }
+        if (res.status !== 200) {
+          setMessage({ text: data.error, type: "error" });
+          const error = new Error(data.error);
+          throw error;
+        }
 
-      setBills(data);
-    } catch (error) {}
+        setBills(data);
+      } catch (error) {}
 
-    setIsFetching(false);
+      setIsFetching(false);
 
-    setTimeout(() => {
-      setMessage({ text: "", type: "" });
-    }, 2000);
-  };
+      setTimeout(() => {
+        setMessage({ text: "", type: "" });
+      }, 2000);
+    };
 
     getBills();
   }, [BASE_URL, router]);
@@ -116,10 +115,11 @@ function Sidebar() {
 
       {!isFetcing && bills.length === 0 && (
         <div className="mx-2 mt-3 rounded-xl border border-dashed border-gray-200 px-4 py-7 text-center">
-          <ReceiptLongIcon className="mb-2 text-gray-300" style={{ fontSize: 30 }} />
-          <p className="text-sm font-medium text-gray-600">
-            No bills yet
-          </p>
+          <ReceiptLongIcon
+            className="mb-2 text-gray-300"
+            style={{ fontSize: 30 }}
+          />
+          <p className="text-sm font-medium text-gray-600">No bills yet</p>
           <p className="mt-1 text-xs text-gray-400">
             Create a bill to get started.
           </p>
@@ -134,9 +134,7 @@ function Sidebar() {
           <div
             key={bill._id}
             className={`group flex items-center gap-1 rounded-xl px-2 py-1 transition-all duration-200 ${
-              isActive
-                ? "bg-emerald-50"
-                : "hover:bg-gray-100"
+              isActive ? "bg-emerald-50" : "hover:bg-gray-100"
             }`}
           >
             {isDeleting ? (
@@ -247,18 +245,14 @@ function Sidebar() {
               <h2 className="text-lg font-bold tracking-tight text-gray-900">
                 Split Your Bill
               </h2>
-              <p className="text-xs text-gray-500">
-                Manage expenses together
-              </p>
+              <p className="text-xs text-gray-500">Manage expenses together</p>
             </div>
           </div>
         </div>
 
         {/* Navigation */}
         <div className="flex-1 overflow-y-auto px-4 py-6">
-          <div className="mb-5">
-            {renderCreateButton()}
-          </div>
+          <div className="mb-5">{renderCreateButton()}</div>
 
           <div className="mb-3 flex items-center justify-between px-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400">
@@ -270,9 +264,7 @@ function Sidebar() {
             </span>
           </div>
 
-          <div className="space-y-1">
-            {renderBills()}
-          </div>
+          <div className="space-y-1">{renderBills()}</div>
         </div>
 
         {/* User */}
@@ -333,9 +325,7 @@ function Sidebar() {
 
           {/* Mobile Navigation */}
           <div className="flex-1 overflow-y-auto px-4 py-6">
-            <div className="mb-6">
-              {renderCreateButton(true)}
-            </div>
+            <div className="mb-6">{renderCreateButton(true)}</div>
 
             <div className="mb-3 flex items-center justify-between px-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400">
@@ -347,9 +337,7 @@ function Sidebar() {
               </span>
             </div>
 
-            <div className="space-y-1">
-              {renderBills(true)}
-            </div>
+            <div className="space-y-1">{renderBills(true)}</div>
           </div>
 
           {/* Mobile User */}
