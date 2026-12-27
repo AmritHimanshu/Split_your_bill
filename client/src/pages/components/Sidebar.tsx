@@ -1,14 +1,21 @@
+
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
+
 import { DELETE_BILL, GET_BILLS } from "@/utils/Apis/api";
 import { useAppSelector } from "@/store/store";
 import { LOGIN } from "@/utils/Paths/paths";
+
 import MenuIcon from "@mui/icons-material/Menu";
+import CloseIcon from "@mui/icons-material/Close";
+import AddIcon from "@mui/icons-material/Add";
 import ArrowRightIcon from "@mui/icons-material/ArrowRight";
 import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+
 import Message from "./Message";
 
 function Sidebar() {
@@ -20,8 +27,7 @@ function Sidebar() {
   const { username, billname } = router.query;
 
   const [isTrue, setIsTrue] = useState(false);
-  const [user, setUser] = useState<any>({});
-  const [bills, setBills] = useState([]);
+  const [bills, setBills] = useState<any[]>([]);
   const [delId, setDelId] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isFetcing, setIsFetching] = useState(false);
@@ -29,6 +35,7 @@ function Sidebar() {
 
   const getBills = async () => {
     setIsFetching(true);
+
     try {
       const res = await fetch(`${BASE_URL}/${GET_BILLS}`, {
         method: "GET",
@@ -67,6 +74,7 @@ function Sidebar() {
   const handleBillOnDelete = async (id: String) => {
     setDelId(`${id}`);
     setIsLoading(true);
+
     try {
       const res = await fetch(`${BASE_URL}/${DELETE_BILL}/${id}`, {
         method: "DELETE",
@@ -97,173 +105,258 @@ function Sidebar() {
     }, 2000);
   };
 
+  const renderBills = (mobile = false) => (
+    <>
+      {isFetcing && (
+        <div className="flex items-center gap-2 px-3 py-4 text-sm text-gray-500">
+          <RestartAltIcon className="animate-spin" fontSize="small" />
+          Fetching your bills...
+        </div>
+      )}
+
+      {!isFetcing && bills.length === 0 && (
+        <div className="mx-2 mt-3 rounded-xl border border-dashed border-gray-200 px-4 py-7 text-center">
+          <ReceiptLongIcon className="mb-2 text-gray-300" style={{ fontSize: 30 }} />
+          <p className="text-sm font-medium text-gray-600">
+            No bills yet
+          </p>
+          <p className="mt-1 text-xs text-gray-400">
+            Create a bill to get started.
+          </p>
+        </div>
+      )}
+
+      {bills?.map((bill: any) => {
+        const isActive = bill.title === billname;
+        const isDeleting = isLoading && bill._id === delId;
+
+        return (
+          <div
+            key={bill._id}
+            className={`group flex items-center gap-1 rounded-xl px-2 py-1 transition-all duration-200 ${
+              isActive
+                ? "bg-emerald-50"
+                : "hover:bg-gray-100"
+            }`}
+          >
+            {isDeleting ? (
+              <div className="flex items-center gap-2 px-2 py-3 text-sm font-medium text-emerald-600">
+                <RestartAltIcon className="animate-spin" fontSize="small" />
+                Deleting...
+              </div>
+            ) : (
+              <>
+                <Link
+                  href={`/${username}/${bill.title}/${bill._id}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-3"
+                  onClick={() => mobile && setIsTrue(false)}
+                >
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                      isActive
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-gray-100 text-gray-500 group-hover:bg-white"
+                    }`}
+                  >
+                    <ReceiptLongIcon fontSize="small" />
+                  </div>
+
+                  <span
+                    className={`min-w-0 flex-1 truncate text-sm ${
+                      isActive
+                        ? "font-semibold text-emerald-800"
+                        : "font-medium text-gray-700"
+                    }`}
+                  >
+                    {bill.title}
+                  </span>
+
+                  {isActive && (
+                    <ArrowRightIcon className="shrink-0 text-emerald-600" />
+                  )}
+                </Link>
+
+                <button
+                  type="button"
+                  title={`Delete ${bill.title}`}
+                  aria-label={`Delete ${bill.title}`}
+                  onClick={() => handleBillOnDelete(bill._id)}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 opacity-100 transition hover:bg-red-50 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
+                >
+                  <DeleteRoundedIcon fontSize="small" />
+                </button>
+              </>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+
+  const renderCreateButton = (mobile = false) => (
+    <Link
+      href={`/${username}/create-new-bill`}
+      onClick={() => mobile && setIsTrue(false)}
+      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm transition duration-200 hover:bg-emerald-700 hover:shadow-md active:scale-[0.98]"
+    >
+      <AddIcon fontSize="small" />
+      Create New Bill
+    </Link>
+  );
+
+  const renderUserSection = () => (
+    <div className="flex items-center gap-3 rounded-xl border border-gray-100 bg-gray-50 p-3">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+        <AccountCircleIcon fontSize="large" />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-gray-800">
+          {userState?.name}
+        </p>
+        <p className="text-xs text-gray-500">Account</p>
+      </div>
+
+      <Link
+        href={LOGIN}
+        title="Log out"
+        aria-label="Log out"
+        className="rounded-lg px-3 py-2 text-xs font-semibold text-gray-500 transition hover:bg-red-50 hover:text-red-600"
+      >
+        Logout
+      </Link>
+    </div>
+  );
+
   return (
     <>
-      <div className="hidden lg:flex flex-col justify-between p-[15px] w-[350px] relative bg-gray-100 border-r-2">
-        {message.text && message.type && (
-          <Message text={message.text} type={message.type} />
-        )}
+      {message.text && message.type && (
+        <Message text={message.text} type={message.type} />
+      )}
 
-        <div className="">
-          <div>
-            <Link href={`/${username}/create-new-bill`}>
-              <div className="w-[100%] h-[50px] text-white bg-[rgb(0,144,72)] p-[5px] my-[20px] text-[20px] font-bold cursor-pointer flex items-center justify-center rounded-md duration-200 hover:text-white hover:border-green-600">
-                + Create New
-              </div>
-            </Link>
+      {/* Desktop Sidebar */}
+      <aside className="hidden h-screen w-[300px] shrink-0 flex-col border-r border-gray-200 bg-white lg:flex">
+        {/* Brand */}
+        <div className="border-b border-gray-100 px-6 py-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
+              <ReceiptLongIcon />
+            </div>
 
-            {isFetcing && (
-              <div>
-                <RestartAltIcon className="animate-spin" /> Fetching data
-              </div>
-            )}
-
-            {bills?.map((bill: any, index) => (
-              <div
-                key={index}
-                className="flex items-center border-b-[1px border-[rgb(141,141,141)] relative"
-              >
-                {isLoading && bill._id === delId ? (
-                  <div className="px-[5px] py-[10px]">
-                    <RestartAltIcon className="animate-spin" />{" "}
-                    <span className=" text-green-600 font-bold text-[18px]">
-                      Deleting
-                    </span>
-                  </div>
-                ) : (
-                  <>
-                    <DeleteRoundedIcon
-                      className="hover:bg-gray-300/40 rounded-2xl p-1"
-                      style={{
-                        fontSize: "30px",
-                        cursor: "pointer",
-                        color: "black",
-                      }}
-                      onClick={() => handleBillOnDelete(bill._id)}
-                    />
-                    <Link
-                      href={`/${username}/${bill.title}/${bill._id}`}
-                      className="w-full my-[3px]"
-                    >
-                      <div
-                        className={`text-center px-5 py-[10px] text-[14px] rounded-md hover:bg-neutral-500 hover:bg-opacity-10 ${
-                          bill.title === billname
-                            ? "font-bold text-[16px] bg-neutral-500 bg-opacity-10"
-                            : "font-[500]"
-                        } flex items-center justify-between cursor-pointer`}
-                      >
-                        <div className="">{bill.title}</div>
-                        {bill.title === billname && (
-                          <ArrowRightIcon style={{ fontSize: "35px" }} />
-                        )}
-                      </div>
-                    </Link>
-                  </>
-                )}
-              </div>
-            ))}
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-gray-900">
+                Split Your Bill
+              </h2>
+              <p className="text-xs text-gray-500">
+                Manage expenses together
+              </p>
+            </div>
           </div>
         </div>
 
-        <Link href={`${LOGIN}`}>
-          <div className="flex items-center cursor-pointer" title="Log out">
-            <AccountCircleIcon />
-            <div className="text-[16px] font-bold text-black mx-[10px]">
-              Log Out ({userState?.name})
-            </div>
+        {/* Navigation */}
+        <div className="flex-1 overflow-y-auto px-4 py-6">
+          <div className="mb-5">
+            {renderCreateButton()}
           </div>
-        </Link>
-      </div>
 
-      {/* <---------------------- Phone View Sidebar -----------------------> */}
-      <div className="block lg:hidden absolute z-10">
-        <MenuIcon
-          style={{
-            fontSize: "35px",
-            cursor: "pointer",
-            padding: "5px",
-            color: "black",
-          }}
+          <div className="mb-3 flex items-center justify-between px-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400">
+              Your Bills
+            </h3>
+
+            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-500">
+              {bills.length}
+            </span>
+          </div>
+
+          <div className="space-y-1">
+            {renderBills()}
+          </div>
+        </div>
+
+        {/* User */}
+        <div className="border-t border-gray-100 p-4">
+          {renderUserSection()}
+        </div>
+      </aside>
+
+      {/* Mobile Navigation */}
+      <div className="lg:hidden">
+        <button
+          type="button"
+          aria-label="Open navigation menu"
           onClick={() => setIsTrue(!isTrue)}
-        />
+          className="fixed left-4 top-4 z-40 flex h-11 w-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 shadow-md transition hover:bg-gray-50"
+        >
+          {isTrue ? <CloseIcon /> : <MenuIcon />}
+        </button>
+
         {isTrue && (
-          <div className="bg-white p-[20px] w-[100vw] h-[calc(100vh-40px)] text-black flex flex-col justify-between">
-            <div>
+          <div
+            className="fixed inset-0 z-40 bg-gray-950/40 backdrop-blur-[2px]"
+            onClick={() => setIsTrue(false)}
+          />
+        )}
+
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 flex w-[min(85vw,320px)] flex-col border-r border-gray-200 bg-white shadow-2xl transition-transform duration-300 ease-in-out ${
+            isTrue ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          {/* Mobile Brand */}
+          <div className="flex items-center justify-between border-b border-gray-100 px-5 py-6">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                <ReceiptLongIcon />
+              </div>
+
               <div>
-                <Link href={`/${username}/create-new-bill`}>
-                  <div
-                    className="w-[100%] h-[40px] text-black p-[5px] mt-[30px] mb-[20px] text-[15px] font-bold cursor-pointer flex items-center justify-center rounded-md border-[1px] border-black duration-200 hover:text-[rgb(0,144,72)] hover:border-green-600"
-                    onClick={() => {
-                      setIsTrue(!isTrue);
-                    }}
-                  >
-                    + Create New
-                  </div>
-                </Link>
-
-                {isFetcing && (
-                  <div>
-                    <RestartAltIcon className="animate-spin" /> Fetching data
-                  </div>
-                )}
-
-                {bills?.map((bill: any, index) => (
-                  <div
-                    key={index}
-                    className="flex items-center border-b-[1px border-[rgb(141,141,141)] relative"
-                  >
-                    {isLoading && bill._id === delId ? (
-                      <div>
-                        <RestartAltIcon className="animate-spin" />{" "}
-                        <span className="px-[5px] py-[5px] text-green-600 font-bold text-[18px]">
-                          Deleting
-                        </span>
-                      </div>
-                    ) : (
-                      <>
-                        <DeleteRoundedIcon
-                          className="hover:bg-gray-300/40 rounded-2xl p-1"
-                          style={{
-                            fontSize: "30px",
-                            cursor: "pointer",
-                            color: "black",
-                          }}
-                          onClick={() => handleBillOnDelete(bill._id)}
-                        />
-                        <Link
-                          href={`/${username}/${bill.title}/${bill._id}`}
-                          className="w-full my-[5px]"
-                        >
-                          <div
-                            className={`text-center px-5 py-[5px] rounded-md hover:bg-neutral-500 hover:bg-opacity-10 ${
-                              bill.title === billname
-                                ? "font-bold text-[20px]"
-                                : "text-[14px] font-[500]"
-                            } flex items-center justify-between cursor-pointer`}
-                          >
-                            <div className="">{bill.title}</div>
-                            {bill.title === billname && (
-                              <ArrowRightIcon style={{ fontSize: "30px" }} />
-                            )}
-                          </div>
-                        </Link>
-                      </>
-                    )}
-                  </div>
-                ))}
+                <h2 className="text-base font-bold text-gray-900">
+                  Split Your Bill
+                </h2>
+                <p className="text-xs text-gray-500">
+                  Manage expenses together
+                </p>
               </div>
             </div>
 
-            <Link href={`${LOGIN}`}>
-              <div className="flex items-center cursor-pointer" title="Log out">
-                <AccountCircleIcon />
-                <div className="text-[13px] font-bold text-black mx-[10px]">
-                  Log Out ({userState?.name})
-                </div>
-              </div>
-            </Link>
+            <button
+              type="button"
+              aria-label="Close navigation menu"
+              onClick={() => setIsTrue(false)}
+              className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100"
+            >
+              <CloseIcon />
+            </button>
           </div>
-        )}
+
+          {/* Mobile Navigation */}
+          <div className="flex-1 overflow-y-auto px-4 py-6">
+            <div className="mb-6">
+              {renderCreateButton(true)}
+            </div>
+
+            <div className="mb-3 flex items-center justify-between px-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400">
+                Your Bills
+              </h3>
+
+              <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-500">
+                {bills.length}
+              </span>
+            </div>
+
+            <div className="space-y-1">
+              {renderBills(true)}
+            </div>
+          </div>
+
+          {/* Mobile User */}
+          <div className="border-t border-gray-100 p-4">
+            {renderUserSection()}
+          </div>
+        </aside>
       </div>
     </>
   );

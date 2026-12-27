@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
@@ -82,30 +83,37 @@ function Register() {
       setNameError("Name is required.");
       hasError = true;
     }
+
     if (!email) {
       setEmailError("Email is required.");
       hasError = true;
     }
+
     if (!phone) {
       setPhoneError("Phone is required.");
       hasError = true;
     }
+
     if (!password) {
       setPasswordError("Password is required.");
       hasError = true;
     }
+
     if (!cpassword) {
       setCPasswordError("Confirm Password is required.");
       hasError = true;
     }
+
     if (!regex.test(phone)) {
       setPhoneError("Invalid Phone number");
       hasError = true;
     }
+
     if (password.length < 6) {
       setPasswordError("Length of password must be of atleast 6");
       hasError = true;
     }
+
     if (password !== cpassword) {
       setPasswordError("Password doesn't match");
       setCPasswordError("Password doesn't match");
@@ -150,161 +158,318 @@ function Register() {
     }, 2000);
   };
 
+  const inputClass =
+    "w-full bg-transparent py-2.5 text-sm text-slate-800 outline-none placeholder:text-slate-400";
+
+  const labelClass =
+    "block text-sm font-medium text-slate-700 mb-2";
+
+  const fieldClass =
+    "rounded-xl border border-slate-200 bg-slate-50 px-4 transition focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-emerald-500/10";
+
   return (
-    <div className="w-[100vw] h-[100vh] flex items-center justify-center bg-green-100 bg-opacity-25 relative">
+    <div className="min-h-screen w-full bg-[#f4f7f5] flex items-center justify-center p-4 sm:p-6 relative">
       {message.text && message.type && (
         <Message text={message.text} type={message.type} />
       )}
 
-      <div className="min-w-[345px] md:w-[500px] p-[15px] md:p-[20px] bg-white m-auto rounded-md shadow-lg">
-        <div className="my-[10px] text-center text-[18px] md:text-[22px] text-green-600">
-          Register
-        </div>
-        <div>
-          <form onSubmit={registerUser}>
-            <div className="my-[10px] pb-2 space-y-2">
-              <label
-                htmlFor="name"
-                className="text-[14px] md:text-[18px] text-black"
-              >
-                Name
-              </label>
-              <input
-                type="text"
-                name="name"
-                id="name"
-                value={inputData.name}
-                placeholder="Enter your name"
-                className="py-2 outline-0 w-full text-[14px] md:text-[18px] placeholder:text-[14px] border-b-2"
-                onChange={(e) => handleOnChange(e)}
-              />
-              {nameError && <p className="text-red-600 text-sm">{nameError}</p>}
-            </div>
-            <div className="my-[10px] pb-2 space-y-2 ">
-              <label
-                htmlFor="email"
-                className="text-[14px] md:text-[18px] text-black"
-              >
-                Email
-              </label>
-              <input
-                type="email"
-                name="email"
-                id="email"
-                value={inputData.email}
-                placeholder="Enter your email"
-                className="py-2 outline-0 w-full text-[14px] md:text-[18px] placeholder:text-[14px] border-b-2"
-                onChange={(e) => handleOnChange(e)}
-              />
-              {emailError && (
-                <p className="text-red-600 text-sm">{emailError}</p>
-              )}
-            </div>
-            <div className="my-[10px] pb-2 space-y-2">
-              <label
-                htmlFor="phone"
-                className="text-[14px] md:text-[18px] text-black"
-              >
-                Phone Number
-              </label>
-              <input
-                type="text"
-                name="phone"
-                id="phone"
-                value={inputData.phone}
-                placeholder="Enter your phone number"
-                className="py-2 outline-0 w-full text-[14px] md:text-[18px] placeholder:text-[14px] border-b-2"
-                onChange={(e) => handleOnChange(e)}
-              />
-              {phoneError && (
-                <p className="text-red-600 text-sm">{phoneError}</p>
-              )}
-            </div>
-            <div className="my-[10px] pb-2 space-y-2">
-              <label
-                htmlFor="password"
-                className="text-[14px] md:text-[18px] text-black"
-              >
-                Password
-              </label>
-              <div className="flex items-center">
-                <input
-                  type={`${!visible ? "password" : "text"}`}
-                  name="password"
-                  id="password"
-                  value={inputData.password}
-                  placeholder="Enter your password"
-                  className="py-2 outline-0 w-full text-[14px] md:text-[18px] placeholder:text-[14px] border-b-2"
-                  onChange={(e) => handleOnChange(e)}
-                />
-                {visible ? (
-                  <VisibilityIcon
-                    style={{ cursor: "pointer", fontSize: "20px" }}
-                    onClick={() => setVisible(!visible)}
-                  />
-                ) : (
-                  <VisibilityOffIcon
-                    style={{ cursor: "pointer", fontSize: "20px" }}
-                    onClick={() => setVisible(!visible)}
-                  />
-                )}
-              </div>
-              {passwordError && (
-                <p className="text-red-600 text-sm">{passwordError}</p>
-              )}
-            </div>
-            <div className="my-[10px] pb-2 space-y-2">
-              <label
-                htmlFor="cpassword"
-                className="text-[14px] md:text-[18px] text-black"
-              >
-                Confirm Password
-              </label>
-              <div className="flex items-center">
-                <input
-                  type={`${!cvisible ? "password" : "text"}`}
-                  name="cpassword"
-                  id="cpassword"
-                  value={inputData.cpassword}
-                  placeholder="Re-enter your password"
-                  className="py-2 outline-0 w-full text-[14px] md:text-[18px] placeholder:text-[14px] border-b-2"
-                  onChange={(e) => handleOnChange(e)}
-                />
-                {cvisible ? (
-                  <VisibilityIcon
-                    style={{ cursor: "pointer", fontSize: "20px" }}
-                    onClick={() => setCVisible(!cvisible)}
-                  />
-                ) : (
-                  <VisibilityOffIcon
-                    style={{ cursor: "pointer", fontSize: "20px" }}
-                    onClick={() => setCVisible(!cvisible)}
-                  />
-                )}
-              </div>
-              {cpasswordError && (
-                <p className="text-red-600 text-sm">{cpasswordError}</p>
-              )}
-            </div>
+      <div className="w-full max-w-5xl min-h-[650px] overflow-hidden rounded-3xl bg-white shadow-[0_20px_70px_-25px_rgba(15,23,42,0.18)] grid grid-cols-1 lg:grid-cols-2">
+        {/* Left branding section */}
+        <div className="hidden lg:flex flex-col justify-between bg-gradient-to-br from-[#064e3b] via-[#047857] to-[#059669] p-10 xl:p-12 text-white relative overflow-hidden">
+          <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full border border-white/10" />
+          <div className="absolute -right-12 -top-12 h-56 w-56 rounded-full border border-white/10" />
+          <div className="absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-white/5" />
 
-            <button className="p-[8px] md:p-[10px] mt-[25px] w-[100%] text-center bg-[rgb(0,144,72)] text-white font-bold border-2 rounded-md pointer">
-              {isLoading ? (
-                <div>
-                  <RestartAltIcon className="animate-spin" /> Registering
-                </div>
-              ) : (
-                <div>Register</div>
-              )}
-            </button>
-          </form>
-
-          <div className="text-center mt-[10px] mb-[5px] text-[14px] md:text-[16px]">
-            <span className="mx-[5px]">Already have an account?</span>
-            <Link href={`${LOGIN}`}>
-              <span className="mx-[5px] text-green-600 underline">
-                Login here
+          <div className="relative z-10">
+            <div className="flex items-center gap-3">
+              <div className="h-11 w-11 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center text-xl font-bold">
+                S
+              </div>
+              <span className="text-xl font-semibold tracking-tight">
+                Split Your Bill
               </span>
-            </Link>
+            </div>
+
+            <div className="mt-20">
+              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-emerald-200">
+                Get started
+              </p>
+
+              <h1 className="mt-5 text-4xl xl:text-5xl font-bold leading-tight tracking-tight">
+                Make every
+                <br />
+                expense easier.
+              </h1>
+
+              <p className="mt-6 max-w-sm text-base leading-7 text-emerald-50/80">
+                Create your account and start managing shared expenses
+                without the confusion of who owes whom.
+              </p>
+            </div>
+
+            <div className="mt-12 space-y-5">
+              <div className="flex items-center gap-4">
+                <div className="h-10 w-10 rounded-xl bg-white/10 flex items-center justify-center">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    className="h-5 w-5"
+                  >
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                  </svg>
+                </div>
+                <div>
+                  <p className="font-medium">Manage group expenses</p>
+                  <p className="text-sm text-emerald-100/70">
+                    Keep everyone's contributions organized.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <div className="h-10 w-10 rounded-xl bg-white/10 flex items-center justify-center">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    className="h-5 w-5"
+                  >
+                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                  </svg>
+                </div>
+                <div>
+                  <p className="font-medium">Track every payment</p>
+                  <p className="text-sm text-emerald-100/70">
+                    Know exactly how expenses are divided.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <div className="h-10 w-10 rounded-xl bg-white/10 flex items-center justify-center">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    className="h-5 w-5"
+                  >
+                    <path d="M5 12.5 9 16l10-10" />
+                    <circle cx="12" cy="12" r="10" />
+                  </svg>
+                </div>
+                <div>
+                  <p className="font-medium">Settle up with ease</p>
+                  <p className="text-sm text-emerald-100/70">
+                    Make shared spending simpler.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p className="relative z-10 text-xs text-emerald-100/60">
+            Simple expense management for everyone.
+          </p>
+        </div>
+
+        {/* Registration form */}
+        <div className="flex flex-col justify-center px-6 py-9 sm:px-10 lg:px-12 xl:px-14">
+          <div className="mx-auto w-full max-w-md">
+            <div className="mb-8">
+              <div className="lg:hidden flex items-center gap-3 mb-8">
+                <div className="h-10 w-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white text-lg font-bold">
+                  S
+                </div>
+                <span className="text-lg font-bold text-slate-800">
+                  Split Your Bill
+                </span>
+              </div>
+
+              <p className="text-sm font-semibold text-emerald-600">
+                CREATE AN ACCOUNT
+              </p>
+
+              <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
+                Join us today
+              </h2>
+
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                Enter your details to create your account.
+              </p>
+            </div>
+
+            <form onSubmit={registerUser} className="space-y-4">
+              {/* Name */}
+              <div>
+                <label htmlFor="name" className={labelClass}>
+                  Full Name
+                </label>
+                <div className={fieldClass}>
+                  <input
+                    type="text"
+                    name="name"
+                    id="name"
+                    value={inputData.name}
+                    placeholder="Enter your name"
+                    className={inputClass}
+                    onChange={handleOnChange}
+                  />
+                </div>
+                {nameError && (
+                  <p className="mt-1.5 text-xs text-red-600">{nameError}</p>
+                )}
+              </div>
+
+              {/* Email */}
+              <div>
+                <label htmlFor="email" className={labelClass}>
+                  Email Address
+                </label>
+                <div className={fieldClass}>
+                  <input
+                    type="email"
+                    name="email"
+                    id="email"
+                    value={inputData.email}
+                    placeholder="Enter your email"
+                    className={inputClass}
+                    onChange={handleOnChange}
+                  />
+                </div>
+                {emailError && (
+                  <p className="mt-1.5 text-xs text-red-600">{emailError}</p>
+                )}
+              </div>
+
+              {/* Phone */}
+              <div>
+                <label htmlFor="phone" className={labelClass}>
+                  Phone Number
+                </label>
+                <div className={fieldClass}>
+                  <input
+                    type="text"
+                    name="phone"
+                    id="phone"
+                    value={inputData.phone}
+                    placeholder="Enter your phone number"
+                    className={inputClass}
+                    onChange={handleOnChange}
+                  />
+                </div>
+                {phoneError && (
+                  <p className="mt-1.5 text-xs text-red-600">{phoneError}</p>
+                )}
+              </div>
+
+              {/* Password */}
+              <div>
+                <label htmlFor="password" className={labelClass}>
+                  Password
+                </label>
+                <div className={`${fieldClass} flex items-center`}>
+                  <input
+                    type={visible ? "text" : "password"}
+                    name="password"
+                    id="password"
+                    value={inputData.password}
+                    placeholder="Create a password"
+                    className={inputClass}
+                    onChange={handleOnChange}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setVisible(!visible)}
+                    className="ml-2 text-slate-400 hover:text-emerald-600 transition"
+                    aria-label={visible ? "Hide password" : "Show password"}
+                  >
+                    {visible ? (
+                      <VisibilityIcon fontSize="small" />
+                    ) : (
+                      <VisibilityOffIcon fontSize="small" />
+                    )}
+                  </button>
+                </div>
+                {passwordError && (
+                  <p className="mt-1.5 text-xs text-red-600">
+                    {passwordError}
+                  </p>
+                )}
+              </div>
+
+              {/* Confirm Password */}
+              <div>
+                <label htmlFor="cpassword" className={labelClass}>
+                  Confirm Password
+                </label>
+                <div className={`${fieldClass} flex items-center`}>
+                  <input
+                    type={cvisible ? "text" : "password"}
+                    name="cpassword"
+                    id="cpassword"
+                    value={inputData.cpassword}
+                    placeholder="Re-enter your password"
+                    className={inputClass}
+                    onChange={handleOnChange}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setCVisible(!cvisible)}
+                    className="ml-2 text-slate-400 hover:text-emerald-600 transition"
+                    aria-label={
+                      cvisible ? "Hide confirm password" : "Show confirm password"
+                    }
+                  >
+                    {cvisible ? (
+                      <VisibilityIcon fontSize="small" />
+                    ) : (
+                      <VisibilityOffIcon fontSize="small" />
+                    )}
+                  </button>
+                </div>
+                {cpasswordError && (
+                  <p className="mt-1.5 text-xs text-red-600">
+                    {cpasswordError}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700 hover:shadow-emerald-700/25 disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {isLoading ? (
+                  <>
+                    <RestartAltIcon className="animate-spin" fontSize="small" />
+                    Creating account...
+                  </>
+                ) : (
+                  "Create Account"
+                )}
+              </button>
+            </form>
+
+            <div className="mt-7 text-center text-sm text-slate-500">
+              Already have an account?
+              <Link
+                href={LOGIN}
+                className="ml-1.5 font-semibold text-emerald-600 hover:text-emerald-700 transition"
+              >
+                Login here
+              </Link>
+            </div>
+
+            <p className="mt-8 text-center text-xs text-slate-400">
+              By creating an account, you can start managing your shared
+              expenses in one place.
+            </p>
           </div>
         </div>
       </div>
