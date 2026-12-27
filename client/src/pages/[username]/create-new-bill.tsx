@@ -27,7 +27,7 @@ function AddNewBill() {
 
   useEffect(() => {
     if (!userState) router.push(LOGIN);
-  }, []);
+  }, [router, userState]);
 
   const showMessage = (text: string, type: string) => {
     setMessage({ text, type });

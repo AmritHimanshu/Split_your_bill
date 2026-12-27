@@ -33,7 +33,8 @@ function Sidebar() {
   const [isFetcing, setIsFetching] = useState(false);
   const [message, setMessage] = useState({ text: "", type: "" });
 
-  const getBills = async () => {
+  useEffect(() => {
+    const getBills = async () => {
     setIsFetching(true);
 
     try {
@@ -67,9 +68,8 @@ function Sidebar() {
     }, 2000);
   };
 
-  useEffect(() => {
     getBills();
-  }, []);
+  }, [BASE_URL, router]);
 
   const handleBillOnDelete = async (id: String) => {
     setDelId(`${id}`);

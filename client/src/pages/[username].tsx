@@ -12,7 +12,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!userState) router.push(LOGIN);
-  }, []);
+  }, [router, userState]);
 
   return (
     <div className="flex min-h-screen h-screen overflow-hidden bg-[#f4f7f5]">

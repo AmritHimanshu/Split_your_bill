@@ -46,7 +46,7 @@ function Login() {
     };
 
     if (userState) logOut();
-  }, []);
+  }, [BASE_URL, dispatch, userState]);
 
   const loginUser = async (e: any) => {
     e.preventDefault();
@@ -169,7 +169,7 @@ function Login() {
                 <span className="w-6 h-6 rounded-full bg-white/15 flex items-center justify-center text-xs">
                   ✓
                 </span>
-                Keep everyone's contributions organized
+                {"Keep everyone's contributions organized"}
               </div>
 
               <div className="flex items-center gap-3 text-sm text-emerald-50">
@@ -371,7 +371,7 @@ function Login() {
             <div className="mt-8 text-center">
 
               <p className="text-sm text-gray-500">
-                Don't have an account?{" "}
+                {"Don't have an account?"}{" "}
                 <Link
                   href={REGISTER}
                   className="font-semibold text-emerald-700 hover:text-emerald-800 transition-colors"

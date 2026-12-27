@@ -35,8 +35,8 @@ export default function Custom404() {
         </h2>
 
         <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-slate-500 sm:text-base">
-          The page you're looking for doesn't exist or may have been moved.
-          Let's get you back on track.
+          {"The page you're looking for doesn't exist or may have been moved."}
+          {"Let's get you back on track."}
         </p>
 
         <Link

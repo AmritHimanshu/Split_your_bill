@@ -12,7 +12,7 @@ export default function Home() {
   useEffect(() => {
     if (!userState) router.push(LOGIN);
     else router.push(`/${userState.name}`);
-  }, []);
+  }, [router, userState]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 px-5">

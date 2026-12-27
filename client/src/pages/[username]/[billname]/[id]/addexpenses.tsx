@@ -21,7 +21,8 @@ function Addexpenses() {
   const [selectedMemberError, setSelectedMemberError] = useState("");
   const [inputAmountError, setInputAmountError] = useState("");
 
-  const getSingleBill = async () => {
+  useEffect(() => {
+      const getSingleBill = async () => {
     try {
       const res = await fetch(`${BASE_URL}/${id}/${GET_SINGLE_BILL}`, {
         method: "GET",
@@ -51,11 +52,10 @@ function Addexpenses() {
     }, 2000);
   };
 
-  useEffect(() => {
     {
       id && getSingleBill();
     }
-  }, [id]);
+  }, [id, BASE_URL, router]);
 
   const addAmount = async () => {
     setSelectedMemberError("");
@@ -152,7 +152,7 @@ function Addexpenses() {
                   Add expenses
                 </h1>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Record a member's spending
+                  {"Record a member's spending"}
                 </p>
               </div>
             </div>
@@ -269,7 +269,7 @@ function Addexpenses() {
             </div>
 
             <p className="mt-5 text-center text-xs leading-5 text-slate-400">
-              The expense will be added to the selected member's total spending.
+              {"The expense will be added to the selected member's total spending."}
             </p>
           </div>
         </div>

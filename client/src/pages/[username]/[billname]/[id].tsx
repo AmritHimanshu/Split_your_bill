@@ -26,7 +26,8 @@ function BillPage() {
   const [billData, setBillData] = useState<any>();
   const [message, setMessage] = useState({ text: "", type: "" });
 
-  const getSingleBill = async () => {
+  useEffect(() => {
+    const getSingleBill = async () => {
     try {
       const res = await fetch(`${BASE_URL}/${id}/${GET_SINGLE_BILL}`, {
         method: "GET",
@@ -56,11 +57,10 @@ function BillPage() {
     }, 2000);
   };
 
-  useEffect(() => {
     {
       id && getSingleBill();
     }
-  }, [id]);
+  }, [id, BASE_URL, router]);
 
   const formattedDate =
     billData &&

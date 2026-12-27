@@ -37,7 +37,7 @@ function Register() {
     };
 
     if (userState) logOut();
-  }, [BASE_URL]);
+  }, [BASE_URL, dispatch, userState]);
 
   const [visible, setVisible] = useState(false);
   const [cvisible, setCVisible] = useState(false);
@@ -225,7 +225,7 @@ function Register() {
                 <div>
                   <p className="font-medium">Manage group expenses</p>
                   <p className="text-sm text-emerald-100/70">
-                    Keep everyone's contributions organized.
+                    {"Keep everyone's contributions organized."}
                   </p>
                 </div>
               </div>
