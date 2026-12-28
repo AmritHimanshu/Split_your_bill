@@ -62,6 +62,8 @@ function AddNewBill() {
   const handleOnCreate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
+    let memberErrorFlag = false;
+
     setMessage({ text: "", type: "" });
 
     if (title === "") {
@@ -72,8 +74,11 @@ function AddNewBill() {
     noOfInputs.map((item, index) => {
       if (item.memberName === "") {
         showMessage(`Member ${index + 1} is empty`, "error");
+        memberErrorFlag = true;
       }
     });
+
+    if (memberErrorFlag) return;
 
     setIsLoading(true);
 
@@ -98,7 +103,7 @@ function AddNewBill() {
 
       const data = await res.json();
 
-      if (res.status === 206 || res.status === 503) {
+      if (res.status === 206 || res.status === 400 || res.status === 503) {
         setIsLoading(false);
         showMessage(data.error, "error");
         return;

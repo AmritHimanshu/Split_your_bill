@@ -23,6 +23,28 @@ const { ObjectId } = mongoose.Types;
 const jwt = require("jsonwebtoken");
 const User = require("../model/userSchema");
 const Bill = require("../model/billSchema");
+const parseAmountToCents = (value, allowZero = false) => {
+    if (typeof value !== "string" && typeof value !== "number") {
+        return null;
+    }
+    const amountString = String(value).trim();
+    // Allow only non-negative numbers with up to 2 decimal places.
+    if (!/^\d+(\.\d{1,2})?$/.test(amountString)) {
+        return null;
+    }
+    const amount = Number(amountString);
+    if (!Number.isFinite(amount)) {
+        return null;
+    }
+    if (allowZero ? amount < 0 : amount <= 0) {
+        return null;
+    }
+    const amountInCents = Math.round(amount * 100);
+    if (!Number.isSafeInteger(amountInCents)) {
+        return null;
+    }
+    return amountInCents;
+};
 router.post("/api/register", (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { name, email, phone, password, cpassword } = req.body;
     const regex = /^[0-9]+$/;
@@ -98,43 +120,72 @@ router.post("/api/login", (req, res) => __awaiter(void 0, void 0, void 0, functi
     }
 }));
 router.post("/create-new-bill", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { title, memberNames } = req.body;
-    if (!title)
-        return res.status(206).json({ error: "Fill all the fields" });
-    memberNames.map((item, index) => {
-        if (item === "")
-            return res.status(206).json({ error: `Member ${index + 1} is empty` });
-    });
     try {
+        const { title, memberNames } = req.body || {};
+        if (typeof title !== "string" || !title.trim()) {
+            return res.status(400).json({
+                error: "Please provide a valid bill title",
+            });
+        }
+        if (!Array.isArray(memberNames) || memberNames.length === 0) {
+            return res.status(400).json({
+                error: "Please add at least one member",
+            });
+        }
+        const normalizedMemberNames = [];
+        for (let index = 0; index < memberNames.length; index++) {
+            const memberName = memberNames[index];
+            if (typeof memberName !== "string" || !memberName.trim()) {
+                return res.status(400).json({
+                    error: `Please provide a valid name for member ${index + 1}`,
+                });
+            }
+            normalizedMemberNames.push(memberName.trim());
+        }
         const newBill = new Bill({
-            title: title,
-            members: memberNames.map((memberName) => ({
+            title: title.trim(),
+            members: normalizedMemberNames.map((memberName) => ({
                 name: memberName,
             })),
             createdBy: req.userID,
         });
         const savedBill = yield newBill.save();
-        res.status(200).json(savedBill);
+        return res.status(200).json(savedBill);
     }
     catch (error) {
-        console.log("/created-new-bill  " + error);
-        res.status(503).json({ error: "Internal Server Error" });
+        console.error("/create-new-bill:", error);
+        return res.status(503).json({
+            error: "Internal Server Error",
+        });
     }
 }));
 router.put("/api/add-amount/:id", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { id } = req.params;
-    const { selectedMember, inputAmount } = req.body;
-    if (!ObjectId.isValid(id) || !ObjectId.isValid(selectedMember)) {
-        return res.status(400).json({ error: "Invalid ID format" });
-    }
+    const { selectedMember, inputAmount } = req.body || {};
     try {
+        if (typeof id !== "string" ||
+            !/^[0-9a-fA-F]{24}$/.test(id) ||
+            typeof selectedMember !== "string" ||
+            !/^[0-9a-fA-F]{24}$/.test(selectedMember)) {
+            return res.status(400).json({
+                error: "Invalid bill or member ID",
+            });
+        }
+        const inputAmountCents = parseAmountToCents(inputAmount);
+        if (inputAmountCents === null) {
+            return res.status(400).json({
+                error: "Please provide a valid positive amount with up to 2 decimal places",
+            });
+        }
         const existingBill = yield Bill.findOne({
             _id: id,
             createdBy: req.userID,
             "members._id": selectedMember,
         });
         if (!existingBill) {
-            return res.status(404).json({ error: "Bill not found" });
+            return res.status(404).json({
+                error: "Bill not found or member does not belong to this bill",
+            });
         }
         const memberIndex = existingBill.members.findIndex((member) => member._id.toString() === selectedMember);
         if (memberIndex === -1) {
@@ -142,9 +193,19 @@ router.put("/api/add-amount/:id", authenticate, (req, res) => __awaiter(void 0, 
                 error: "Member not found in the bill",
             });
         }
-        const parsedTotalSpends = parseFloat(existingBill.members[memberIndex].totalSpends);
-        const inputAmountNumber = parseFloat(inputAmount);
-        const newTotalSpends = (parsedTotalSpends + inputAmountNumber).toString();
+        const currentTotalCents = parseAmountToCents(existingBill.members[memberIndex].totalSpends, true);
+        if (currentTotalCents === null) {
+            return res.status(500).json({
+                error: "Existing spending total is invalid",
+            });
+        }
+        const newTotalCents = currentTotalCents + inputAmountCents;
+        if (!Number.isSafeInteger(newTotalCents)) {
+            return res.status(400).json({
+                error: "Updated amount exceeds the allowed limit",
+            });
+        }
+        const newTotalSpends = (newTotalCents / 100).toFixed(2);
         const bill = yield Bill.findOneAndUpdate({
             _id: id,
             createdBy: req.userID,
@@ -155,12 +216,14 @@ router.put("/api/add-amount/:id", authenticate, (req, res) => __awaiter(void 0, 
             },
         }, { new: true });
         if (!bill) {
-            return res.status(404).json({ error: "Bill not found" });
+            return res.status(404).json({
+                error: "Bill not found",
+            });
         }
         return res.status(200).json(bill);
     }
     catch (error) {
-        console.log("/addAmount " + error);
+        console.error("/add-amount:", error);
         return res.status(503).json({
             error: "Internal Server Error",
         });
@@ -168,18 +231,31 @@ router.put("/api/add-amount/:id", authenticate, (req, res) => __awaiter(void 0, 
 }));
 router.put("/api/sub-amount/:id", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { id } = req.params;
-    const { selectedMember, inputAmount } = req.body;
-    if (!ObjectId.isValid(id) || !ObjectId.isValid(selectedMember)) {
-        return res.status(400).json({ error: "Invalid ID format" });
-    }
+    const { selectedMember, inputAmount } = req.body || {};
     try {
+        if (typeof id !== "string" ||
+            !/^[0-9a-fA-F]{24}$/.test(id) ||
+            typeof selectedMember !== "string" ||
+            !/^[0-9a-fA-F]{24}$/.test(selectedMember)) {
+            return res.status(400).json({
+                error: "Invalid bill or member ID",
+            });
+        }
+        const inputAmountCents = parseAmountToCents(inputAmount);
+        if (inputAmountCents === null) {
+            return res.status(400).json({
+                error: "Please provide a valid positive amount with up to 2 decimal places",
+            });
+        }
         const existingBill = yield Bill.findOne({
             _id: id,
             createdBy: req.userID,
             "members._id": selectedMember,
         });
         if (!existingBill) {
-            return res.status(404).json({ error: "Bill not found" });
+            return res.status(404).json({
+                error: "Bill not found or member does not belong to this bill",
+            });
         }
         const memberIndex = existingBill.members.findIndex((member) => member._id.toString() === selectedMember);
         if (memberIndex === -1) {
@@ -187,14 +263,19 @@ router.put("/api/sub-amount/:id", authenticate, (req, res) => __awaiter(void 0, 
                 error: "Member not found in the bill",
             });
         }
-        const parsedTotalSpends = parseFloat(existingBill.members[memberIndex].totalSpends);
-        const inputAmountNumber = parseFloat(inputAmount);
-        const newTotalSpends = (parsedTotalSpends - inputAmountNumber).toString();
-        if (parseFloat(newTotalSpends) < 0) {
-            return res.status(400).json({
-                error: "Can't subtract this much amount",
+        const currentTotalCents = parseAmountToCents(existingBill.members[memberIndex].totalSpends, true);
+        if (currentTotalCents === null) {
+            return res.status(500).json({
+                error: "Existing spending total is invalid",
             });
         }
+        if (inputAmountCents > currentTotalCents) {
+            return res.status(400).json({
+                error: "Cannot subtract more than the current spending total",
+            });
+        }
+        const newTotalCents = currentTotalCents - inputAmountCents;
+        const newTotalSpends = (newTotalCents / 100).toFixed(2);
         const bill = yield Bill.findOneAndUpdate({
             _id: id,
             createdBy: req.userID,
@@ -205,12 +286,14 @@ router.put("/api/sub-amount/:id", authenticate, (req, res) => __awaiter(void 0, 
             },
         }, { new: true });
         if (!bill) {
-            return res.status(404).json({ error: "Bill not found" });
+            return res.status(404).json({
+                error: "Bill not found",
+            });
         }
         return res.status(200).json(bill);
     }
     catch (error) {
-        console.log("/subAmount " + error);
+        console.error("/sub-amount:", error);
         return res.status(503).json({
             error: "Internal Server Error",
         });
