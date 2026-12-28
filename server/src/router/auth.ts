@@ -1,4 +1,4 @@
-import express from "express";
+import express, { type CookieOptions } from "express";
 const router = express.Router();
 const bcrypt = require("bcryptjs");
 import cookieParser from "cookie-parser";
@@ -6,6 +6,7 @@ router.use(cookieParser());
 const authenticate = require("../middleware/authenticate");
 const mongoose = require("mongoose");
 const { ObjectId } = mongoose.Types;
+const jwt = require("jsonwebtoken");
 
 const User = require("../model/userSchema");
 const Bill = require("../model/billSchema");
@@ -44,38 +45,51 @@ router.post("/api/register", async (req, res) => {
 
 router.post("/api/login", async (req, res) => {
   const { email, password } = req.body;
+
   if (!email || !password) {
-    return res.status(206).json({ error: "Fill all the fields" });
+    return res.status(206).json({
+      error: "Fill all the fields",
+    });
   }
+
   try {
-    const userExist = await User.findOne({ email: email }).select();
+    const userExist = await User.findOne({ email });
 
     if (!userExist) {
-      return res.status(400).json({ error: "Invalid Credentials" });
+      return res.status(400).json({
+        error: "Invalid Credentials",
+      });
     }
 
     const isMatch = await bcrypt.compare(password, userExist.password);
+
+    if (!isMatch) {
+      return res.status(400).json({
+        error: "Invalid Credentials",
+      });
+    }
+
     const Token = await userExist.generateAuthToken();
 
     res.cookie("jwtoken", Token, {
-      expires: new Date(Date.now() + 25892000000),
+      maxAge: 7 * 24 * 60 * 60 * 1000,
       httpOnly: true,
-      // secure: true, // Mark as secure if using HTTPS
-      // sameSite: "none", // Set SameSite attribute for cross-origin requests
       secure: process.env.NODE_ENV === "production",
       sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
       path: "/",
     });
 
-    if (!isMatch) {
-      return res.status(400).json({ error: "Invalid Credentials" });
-    }
+    const safeUser = await User.findById(userExist._id).select(
+      "-password -tokens",
+    );
 
-    const safeUser = await User.findOne({ email }).select("-password -tokens");
     return res.status(200).json(safeUser);
   } catch (error) {
     console.log("/login " + error);
-    res.status(503).json({ error: "Internal Server Error" });
+
+    return res.status(503).json({
+      error: "Internal Server Error",
+    });
   }
 });
 
@@ -104,103 +118,174 @@ router.post("/create-new-bill", authenticate, async (req: any, res) => {
   }
 });
 
-router.put("/api/add-amount/:id", authenticate, async (req, res) => {
+router.put("/api/add-amount/:id", authenticate, async (req: any, res) => {
   const { id } = req.params;
   const { selectedMember, inputAmount } = req.body;
+
+  if (!ObjectId.isValid(id) || !ObjectId.isValid(selectedMember)) {
+    return res.status(400).json({ error: "Invalid ID format" });
+  }
+
   try {
     const existingBill = await Bill.findOne({
       _id: id,
+      createdBy: req.userID,
       "members._id": selectedMember,
     });
+
     if (!existingBill) {
       return res.status(404).json({ error: "Bill not found" });
     }
+
     const memberIndex = existingBill.members.findIndex(
-      (member: { _id: string }) => member._id.toString() === selectedMember
+      (member: { _id: string }) => member._id.toString() === selectedMember,
     );
+
     if (memberIndex === -1) {
-      return res.status(404).json({ error: "Member not found in the bill" });
+      return res.status(404).json({
+        error: "Member not found in the bill",
+      });
     }
+
     const parsedTotalSpends = parseFloat(
-      existingBill.members[memberIndex].totalSpends
+      existingBill.members[memberIndex].totalSpends,
     );
+
     const inputAmountNumber = parseFloat(inputAmount);
+
     const newTotalSpends = (parsedTotalSpends + inputAmountNumber).toString();
+
     const bill = await Bill.findOneAndUpdate(
-      { _id: id, "members._id": selectedMember },
-      { $set: { "members.$.totalSpends": newTotalSpends } },
-      { new: true }
+      {
+        _id: id,
+        createdBy: req.userID,
+        "members._id": selectedMember,
+      },
+      {
+        $set: {
+          "members.$.totalSpends": newTotalSpends,
+        },
+      },
+      { new: true },
     );
+
     if (!bill) {
       return res.status(404).json({ error: "Bill not found" });
-    } else {
-      return res.status(200).json(bill);
     }
+
+    return res.status(200).json(bill);
   } catch (error) {
     console.log("/addAmount " + error);
-    res.status(503).json({ error: "Internal Server Error" });
+
+    return res.status(503).json({
+      error: "Internal Server Error",
+    });
   }
 });
 
-router.put("/api/sub-amount/:id", authenticate, async (req, res) => {
+router.put("/api/sub-amount/:id", authenticate, async (req: any, res) => {
   const { id } = req.params;
   const { selectedMember, inputAmount } = req.body;
+
+  if (!ObjectId.isValid(id) || !ObjectId.isValid(selectedMember)) {
+    return res.status(400).json({ error: "Invalid ID format" });
+  }
+
   try {
     const existingBill = await Bill.findOne({
       _id: id,
+      createdBy: req.userID,
       "members._id": selectedMember,
     });
+
     if (!existingBill) {
       return res.status(404).json({ error: "Bill not found" });
     }
+
     const memberIndex = existingBill.members.findIndex(
-      (member: { _id: string }) => member._id.toString() === selectedMember
+      (member: { _id: string }) => member._id.toString() === selectedMember,
     );
+
     if (memberIndex === -1) {
-      return res.status(404).json({ error: "Member not found in the bill" });
+      return res.status(404).json({
+        error: "Member not found in the bill",
+      });
     }
+
     const parsedTotalSpends = parseFloat(
-      existingBill.members[memberIndex].totalSpends
+      existingBill.members[memberIndex].totalSpends,
     );
+
     const inputAmountNumber = parseFloat(inputAmount);
+
     const newTotalSpends = (parsedTotalSpends - inputAmountNumber).toString();
+
     if (parseFloat(newTotalSpends) < 0) {
-      return res
-        .status(404)
-        .json({ error: "Can't substract this much amount" });
+      return res.status(400).json({
+        error: "Can't subtract this much amount",
+      });
     }
+
     const bill = await Bill.findOneAndUpdate(
-      { _id: id, "members._id": selectedMember },
-      { $set: { "members.$.totalSpends": newTotalSpends } },
-      { new: true }
+      {
+        _id: id,
+        createdBy: req.userID,
+        "members._id": selectedMember,
+      },
+      {
+        $set: {
+          "members.$.totalSpends": newTotalSpends,
+        },
+      },
+      { new: true },
     );
+
     if (!bill) {
       return res.status(404).json({ error: "Bill not found" });
-    } else {
-      return res.status(200).json(bill);
     }
+
+    return res.status(200).json(bill);
   } catch (error) {
     console.log("/subAmount " + error);
-    res.status(503).json({ error: "Internal Server Error" });
+
+    return res.status(503).json({
+      error: "Internal Server Error",
+    });
   }
 });
 
 router.delete("/api/delete-bill/:id", authenticate, async (req: any, res) => {
   const { id } = req.params;
+
+  if (!ObjectId.isValid(id)) {
+    return res.status(400).json({
+      error: "Invalid ID format",
+    });
+  }
+
   try {
-    const bill = await Bill.findById(id);
+    const bill = await Bill.findOne({
+      _id: id,
+      createdBy: req.userID,
+    });
+
     if (!bill) {
-      return res.status(404).json({ error: "Bill not found" });
+      return res.status(404).json({
+        error: "Bill not found",
+      });
     }
-    if (req.rootUser._id.equals(bill.createdBy)) {
-      await bill.deleteOne();
-      res.status(200).json({ message: "Post deleted successfully" });
-    } else {
-      return res.status(422).json({ error: "You can't delete this post" });
-    }
+
+    await bill.deleteOne();
+
+    return res.status(200).json({
+      message: "Post deleted successfully",
+    });
   } catch (error) {
     console.log("/delete " + error);
-    res.status(503).json({ error: "Internal Server Error" });
+
+    return res.status(503).json({
+      error: "Internal Server Error",
+    });
   }
 });
 
@@ -217,30 +302,80 @@ router.get("/api/get-bills", authenticate, async (req: any, res) => {
 });
 
 router.get("/:id/api/get-single-bill", authenticate, async (req: any, res) => {
-  const id = req.params.id;
+  const { id } = req.params;
 
   if (!ObjectId.isValid(id)) {
-    return res.status(400).send({ error: "Invalid ID format" });
+    return res.status(400).json({
+      error: "Invalid ID format",
+    });
   }
+
   try {
-    const bill = await Bill.findOne({ _id: id });
+    const bill = await Bill.findOne({
+      _id: id,
+      createdBy: req.userID,
+    });
+
     if (!bill) {
-      return res.status(422).json({ error: "Bill not found" });
+      return res.status(404).json({
+        error: "Bill not found",
+      });
     }
-    res.status(200).json(bill);
+
+    return res.status(200).json(bill);
   } catch (error) {
     console.log("/getsinglebill " + error);
-    res.status(503).json({ error: "Internal Server Error" });
+
+    return res.status(503).json({
+      error: "Internal Server Error",
+    });
   }
 });
 
-// router.get("/user", authenticate, (req: any, res) => {
-//   res.status(200).send(req.rootUser);
-// });
+router.get("/api/logout", async (req, res) => {
+  const token = req.cookies?.jwtoken;
 
-router.get("/api/logout", (req, res) => {
-  res.clearCookie("jwtoken", { path: "/" });
-  res.status(200).json({ message: "User Logout" });
+  const cookieOptions: CookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    path: "/",
+  };
+
+  try {
+    if (token) {
+      let decoded: any;
+
+      try {
+        decoded = jwt.verify(token, process.env.SECRET_KEY);
+      } catch (error) {
+        decoded = null;
+      }
+
+      if (decoded?._id) {
+        await User.updateOne(
+          { _id: decoded._id },
+          {
+            $pull: {
+              tokens: { token: token },
+            },
+          },
+        );
+      }
+    }
+
+    res.clearCookie("jwtoken", cookieOptions);
+
+    return res.status(200).json({
+      message: "User Logout",
+    });
+  } catch (error) {
+    console.log("/logout " + error);
+
+    return res.status(503).json({
+      error: "Internal Server Error",
+    });
+  }
 });
 
 router.get("/", (req, res) => {

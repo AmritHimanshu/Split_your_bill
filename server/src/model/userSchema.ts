@@ -47,9 +47,18 @@ userSchema.pre("save", async function (next) {
 
 userSchema.methods.generateAuthToken = async function () {
   try {
-    let Token = jwt.sign({ _id: this._id }, process.env.SECRET_KEY);
+    if (!process.env.SECRET_KEY) {
+      throw new Error("SECRET_KEY is not configured");
+    }
+
+    const Token = jwt.sign({ _id: this._id }, process.env.SECRET_KEY, {
+      expiresIn: "7d",
+    });
+
     this.tokens = this.tokens.concat({ token: Token });
+
     await this.save();
+
     return Token;
   } catch (error) {
     console.log("GenerateAuthToken " + error);

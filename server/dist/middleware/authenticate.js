@@ -12,32 +12,64 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const jwt = require("jsonwebtoken");
 const User = require("../model/userSchema");
 const authenticate = (req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
-    try {
-        const token = req.cookies.jwtoken;
-        const verifyToken = jwt.verify(token, process.env.SECRET_KEY);
-        // Check for token expiration
-        if (!verifyToken) {
-            throw new Error("Token has expired");
-        }
-        const rootUser = yield User.findOne({
-            _id: verifyToken._id,
-            "tokens.token": token,
+    var _a;
+    const token = (_a = req.cookies) === null || _a === void 0 ? void 0 : _a.jwtoken;
+    if (!token) {
+        return res.status(401).json({
+            error: "Unauthorized: Please log in",
         });
-        if (!rootUser) {
-            throw new Error("User not found");
+    }
+    if (!process.env.SECRET_KEY) {
+        console.error("SECRET_KEY is not configured");
+        return res.status(500).json({
+            error: "Internal Server Error",
+        });
+    }
+    let decoded;
+    try {
+        decoded = jwt.verify(token, process.env.SECRET_KEY);
+        if (!(decoded === null || decoded === void 0 ? void 0 : decoded._id) || !decoded.exp) {
+            return res.status(401).json({
+                error: "Unauthorized: Invalid token",
+            });
         }
-        req.token = token;
-        req.rootUser = rootUser;
-        req.userID = rootUser._id;
-        next();
     }
     catch (error) {
         if (error.name === "TokenExpiredError") {
-            return res.status(401).send("Unauthorized: Token has expired");
+            return res.status(401).json({
+                error: "Unauthorized: Session expired. Please log in again.",
+            });
         }
-        else {
-            return res.status(401).send("Unauthorized: No valid token provided");
+        if (error.name === "JsonWebTokenError") {
+            return res.status(401).json({
+                error: "Unauthorized: Invalid token",
+            });
         }
+        console.error("JWT verification error:", error);
+        return res.status(401).json({
+            error: "Unauthorized: Invalid token",
+        });
+    }
+    try {
+        const rootUser = yield User.findOne({
+            _id: decoded._id,
+            "tokens.token": token,
+        });
+        if (!rootUser) {
+            return res.status(401).json({
+                error: "Unauthorized: Session is no longer valid",
+            });
+        }
+        req.token = token;
+        req.rootUser = rootUser;
+        req.userID = rootUser._id.toString();
+        return next();
+    }
+    catch (error) {
+        console.error("Authentication database error:", error);
+        return res.status(503).json({
+            error: "Unable to verify session. Please try again.",
+        });
     }
 });
 module.exports = authenticate;

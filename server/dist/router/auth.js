@@ -20,6 +20,7 @@ router.use((0, cookie_parser_1.default)());
 const authenticate = require("../middleware/authenticate");
 const mongoose = require("mongoose");
 const { ObjectId } = mongoose.Types;
+const jwt = require("jsonwebtoken");
 const User = require("../model/userSchema");
 const Bill = require("../model/billSchema");
 router.post("/api/register", (req, res) => __awaiter(void 0, void 0, void 0, function* () {
@@ -61,33 +62,39 @@ router.post("/api/register", (req, res) => __awaiter(void 0, void 0, void 0, fun
 router.post("/api/login", (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { email, password } = req.body;
     if (!email || !password) {
-        return res.status(206).json({ error: "Fill all the fields" });
+        return res.status(206).json({
+            error: "Fill all the fields",
+        });
     }
     try {
-        const userExist = yield User.findOne({ email: email }).select();
+        const userExist = yield User.findOne({ email });
         if (!userExist) {
-            return res.status(400).json({ error: "Invalid Credentials" });
+            return res.status(400).json({
+                error: "Invalid Credentials",
+            });
         }
         const isMatch = yield bcrypt.compare(password, userExist.password);
+        if (!isMatch) {
+            return res.status(400).json({
+                error: "Invalid Credentials",
+            });
+        }
         const Token = yield userExist.generateAuthToken();
         res.cookie("jwtoken", Token, {
-            expires: new Date(Date.now() + 25892000000),
+            maxAge: 7 * 24 * 60 * 60 * 1000,
             httpOnly: true,
-            // secure: true, // Mark as secure if using HTTPS
-            // sameSite: "none", // Set SameSite attribute for cross-origin requests
             secure: process.env.NODE_ENV === "production",
             sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
             path: "/",
         });
-        if (!isMatch) {
-            return res.status(400).json({ error: "Invalid Credentials" });
-        }
-        const safeUser = yield User.findOne({ email }).select("-password -tokens");
+        const safeUser = yield User.findById(userExist._id).select("-password -tokens");
         return res.status(200).json(safeUser);
     }
     catch (error) {
         console.log("/login " + error);
-        res.status(503).json({ error: "Internal Server Error" });
+        return res.status(503).json({
+            error: "Internal Server Error",
+        });
     }
 }));
 router.post("/create-new-bill", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
@@ -117,9 +124,13 @@ router.post("/create-new-bill", authenticate, (req, res) => __awaiter(void 0, vo
 router.put("/api/add-amount/:id", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { id } = req.params;
     const { selectedMember, inputAmount } = req.body;
+    if (!ObjectId.isValid(id) || !ObjectId.isValid(selectedMember)) {
+        return res.status(400).json({ error: "Invalid ID format" });
+    }
     try {
         const existingBill = yield Bill.findOne({
             _id: id,
+            createdBy: req.userID,
             "members._id": selectedMember,
         });
         if (!existingBill) {
@@ -127,30 +138,44 @@ router.put("/api/add-amount/:id", authenticate, (req, res) => __awaiter(void 0, 
         }
         const memberIndex = existingBill.members.findIndex((member) => member._id.toString() === selectedMember);
         if (memberIndex === -1) {
-            return res.status(404).json({ error: "Member not found in the bill" });
+            return res.status(404).json({
+                error: "Member not found in the bill",
+            });
         }
         const parsedTotalSpends = parseFloat(existingBill.members[memberIndex].totalSpends);
         const inputAmountNumber = parseFloat(inputAmount);
         const newTotalSpends = (parsedTotalSpends + inputAmountNumber).toString();
-        const bill = yield Bill.findOneAndUpdate({ _id: id, "members._id": selectedMember }, { $set: { "members.$.totalSpends": newTotalSpends } }, { new: true });
+        const bill = yield Bill.findOneAndUpdate({
+            _id: id,
+            createdBy: req.userID,
+            "members._id": selectedMember,
+        }, {
+            $set: {
+                "members.$.totalSpends": newTotalSpends,
+            },
+        }, { new: true });
         if (!bill) {
             return res.status(404).json({ error: "Bill not found" });
         }
-        else {
-            return res.status(200).json(bill);
-        }
+        return res.status(200).json(bill);
     }
     catch (error) {
         console.log("/addAmount " + error);
-        res.status(503).json({ error: "Internal Server Error" });
+        return res.status(503).json({
+            error: "Internal Server Error",
+        });
     }
 }));
 router.put("/api/sub-amount/:id", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { id } = req.params;
     const { selectedMember, inputAmount } = req.body;
+    if (!ObjectId.isValid(id) || !ObjectId.isValid(selectedMember)) {
+        return res.status(400).json({ error: "Invalid ID format" });
+    }
     try {
         const existingBill = yield Bill.findOne({
             _id: id,
+            createdBy: req.userID,
             "members._id": selectedMember,
         });
         if (!existingBill) {
@@ -158,47 +183,66 @@ router.put("/api/sub-amount/:id", authenticate, (req, res) => __awaiter(void 0, 
         }
         const memberIndex = existingBill.members.findIndex((member) => member._id.toString() === selectedMember);
         if (memberIndex === -1) {
-            return res.status(404).json({ error: "Member not found in the bill" });
+            return res.status(404).json({
+                error: "Member not found in the bill",
+            });
         }
         const parsedTotalSpends = parseFloat(existingBill.members[memberIndex].totalSpends);
         const inputAmountNumber = parseFloat(inputAmount);
         const newTotalSpends = (parsedTotalSpends - inputAmountNumber).toString();
         if (parseFloat(newTotalSpends) < 0) {
-            return res
-                .status(404)
-                .json({ error: "Can't substract this much amount" });
+            return res.status(400).json({
+                error: "Can't subtract this much amount",
+            });
         }
-        const bill = yield Bill.findOneAndUpdate({ _id: id, "members._id": selectedMember }, { $set: { "members.$.totalSpends": newTotalSpends } }, { new: true });
+        const bill = yield Bill.findOneAndUpdate({
+            _id: id,
+            createdBy: req.userID,
+            "members._id": selectedMember,
+        }, {
+            $set: {
+                "members.$.totalSpends": newTotalSpends,
+            },
+        }, { new: true });
         if (!bill) {
             return res.status(404).json({ error: "Bill not found" });
         }
-        else {
-            return res.status(200).json(bill);
-        }
+        return res.status(200).json(bill);
     }
     catch (error) {
         console.log("/subAmount " + error);
-        res.status(503).json({ error: "Internal Server Error" });
+        return res.status(503).json({
+            error: "Internal Server Error",
+        });
     }
 }));
 router.delete("/api/delete-bill/:id", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { id } = req.params;
+    if (!ObjectId.isValid(id)) {
+        return res.status(400).json({
+            error: "Invalid ID format",
+        });
+    }
     try {
-        const bill = yield Bill.findById(id);
+        const bill = yield Bill.findOne({
+            _id: id,
+            createdBy: req.userID,
+        });
         if (!bill) {
-            return res.status(404).json({ error: "Bill not found" });
+            return res.status(404).json({
+                error: "Bill not found",
+            });
         }
-        if (req.rootUser._id.equals(bill.createdBy)) {
-            yield bill.deleteOne();
-            res.status(200).json({ message: "Post deleted successfully" });
-        }
-        else {
-            return res.status(422).json({ error: "You can't delete this post" });
-        }
+        yield bill.deleteOne();
+        return res.status(200).json({
+            message: "Post deleted successfully",
+        });
     }
     catch (error) {
         console.log("/delete " + error);
-        res.status(503).json({ error: "Internal Server Error" });
+        return res.status(503).json({
+            error: "Internal Server Error",
+        });
     }
 }));
 router.get("/api/get-bills", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
@@ -214,29 +258,69 @@ router.get("/api/get-bills", authenticate, (req, res) => __awaiter(void 0, void 
     }
 }));
 router.get("/:id/api/get-single-bill", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const id = req.params.id;
+    const { id } = req.params;
     if (!ObjectId.isValid(id)) {
-        return res.status(400).send({ error: "Invalid ID format" });
+        return res.status(400).json({
+            error: "Invalid ID format",
+        });
     }
     try {
-        const bill = yield Bill.findOne({ _id: id });
+        const bill = yield Bill.findOne({
+            _id: id,
+            createdBy: req.userID,
+        });
         if (!bill) {
-            return res.status(422).json({ error: "Bill not found" });
+            return res.status(404).json({
+                error: "Bill not found",
+            });
         }
-        res.status(200).json(bill);
+        return res.status(200).json(bill);
     }
     catch (error) {
         console.log("/getsinglebill " + error);
-        res.status(503).json({ error: "Internal Server Error" });
+        return res.status(503).json({
+            error: "Internal Server Error",
+        });
     }
 }));
-// router.get("/user", authenticate, (req: any, res) => {
-//   res.status(200).send(req.rootUser);
-// });
-router.get("/api/logout", (req, res) => {
-    res.clearCookie("jwtoken", { path: "/" });
-    res.status(200).json({ message: "User Logout" });
-});
+router.get("/api/logout", (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    const token = (_a = req.cookies) === null || _a === void 0 ? void 0 : _a.jwtoken;
+    const cookieOptions = {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+        path: "/",
+    };
+    try {
+        if (token) {
+            let decoded;
+            try {
+                decoded = jwt.verify(token, process.env.SECRET_KEY);
+            }
+            catch (error) {
+                decoded = null;
+            }
+            if (decoded === null || decoded === void 0 ? void 0 : decoded._id) {
+                yield User.updateOne({ _id: decoded._id }, {
+                    $pull: {
+                        tokens: { token: token },
+                    },
+                });
+            }
+        }
+        res.clearCookie("jwtoken", cookieOptions);
+        return res.status(200).json({
+            message: "User Logout",
+        });
+    }
+    catch (error) {
+        console.log("/logout " + error);
+        return res.status(503).json({
+            error: "Internal Server Error",
+        });
+    }
+}));
 router.get("/", (req, res) => {
     res.json({ message: "Hello, TypeScript Node Express!" });
 });
