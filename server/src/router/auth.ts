@@ -45,6 +45,146 @@ const parseAmountToCents = (
   return amountInCents;
 };
 
+const updateMemberAmount = async (
+  req: any,
+  res: any,
+  operation: "add" | "subtract",
+) => {
+  const { id } = req.params;
+  const { selectedMember, inputAmount } = req.body || {};
+
+  try {
+    // 1. Validate IDs
+    if (
+      typeof id !== "string" ||
+      !/^[0-9a-fA-F]{24}$/.test(id) ||
+      typeof selectedMember !== "string" ||
+      !/^[0-9a-fA-F]{24}$/.test(selectedMember)
+    ) {
+      return res.status(400).json({
+        error: "Invalid bill or member ID",
+      });
+    }
+
+    // 2. Validate amount
+    const inputAmountCents = parseAmountToCents(inputAmount);
+
+    if (inputAmountCents === null) {
+      return res.status(400).json({
+        error:
+          "Please provide a valid positive amount with up to 2 decimal places",
+      });
+    }
+
+    // Retry if another request updates the total concurrently.
+    const MAX_RETRIES = 5;
+
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      // 3. Read the latest bill belonging to this user
+      const existingBill = await Bill.findOne({
+        _id: id,
+        createdBy: req.userID,
+        "members._id": selectedMember,
+      });
+
+      if (!existingBill) {
+        return res.status(404).json({
+          error: "Bill not found or member does not belong to this bill",
+        });
+      }
+
+      // 4. Find selected member
+      const memberIndex = existingBill.members.findIndex(
+        (member: { _id: string }) => member._id.toString() === selectedMember,
+      );
+
+      if (memberIndex === -1) {
+        return res.status(404).json({
+          error: "Member not found in the bill",
+        });
+      }
+
+      // 5. Read and validate the current stored total
+      const currentTotalStored = String(
+        existingBill.members[memberIndex].totalSpends,
+      );
+
+      const currentTotalCents = parseAmountToCents(currentTotalStored, true);
+
+      if (currentTotalCents === null) {
+        return res.status(500).json({
+          error: "Existing spending total is invalid",
+        });
+      }
+
+      // 6. Calculate the new total
+      let newTotalCents: number;
+
+      if (operation === "add") {
+        newTotalCents = currentTotalCents + inputAmountCents;
+      } else {
+        if (inputAmountCents > currentTotalCents) {
+          return res.status(400).json({
+            error: "Cannot subtract more than the current spending total",
+          });
+        }
+
+        newTotalCents = currentTotalCents - inputAmountCents;
+      }
+
+      if (!Number.isSafeInteger(newTotalCents)) {
+        return res.status(400).json({
+          error: "Updated amount exceeds the allowed limit",
+        });
+      }
+
+      const newTotalSpends = (newTotalCents / 100).toFixed(2);
+
+      // 7. Atomic conditional update
+      // Update only if the stored total is still the value we read.
+      const updatedBill = await Bill.findOneAndUpdate(
+        {
+          _id: id,
+          createdBy: req.userID,
+          members: {
+            $elemMatch: {
+              _id: selectedMember,
+              totalSpends: currentTotalStored,
+            },
+          },
+        },
+        {
+          $set: {
+            "members.$.totalSpends": newTotalSpends,
+          },
+        },
+        {
+          new: true,
+        },
+      );
+
+      if (updatedBill) {
+        return res.status(200).json(updatedBill);
+      }
+
+      // Another request changed the total.
+      // Retry using the latest database value.
+    }
+
+    // 8. Too many concurrent update conflicts
+    return res.status(409).json({
+      error:
+        "Unable to update spending due to concurrent changes. Please try again.",
+    });
+  } catch (error) {
+    console.error(`/api/${operation}-amount:`, error);
+
+    return res.status(503).json({
+      error: "Internal Server Error",
+    });
+  }
+};
+
 router.post("/api/register", async (req, res) => {
   const { name, email, phone, password, cpassword } = req.body;
   const regex = /^[0-9]+$/;
@@ -177,199 +317,12 @@ router.post("/create-new-bill", authenticate, async (req: any, res) => {
   }
 });
 
-router.put("/api/add-amount/:id", authenticate, async (req: any, res) => {
-  const { id } = req.params;
-  const { selectedMember, inputAmount } = req.body || {};
-
-  try {
-    if (
-      typeof id !== "string" ||
-      !/^[0-9a-fA-F]{24}$/.test(id) ||
-      typeof selectedMember !== "string" ||
-      !/^[0-9a-fA-F]{24}$/.test(selectedMember)
-    ) {
-      return res.status(400).json({
-        error: "Invalid bill or member ID",
-      });
-    }
-
-    const inputAmountCents = parseAmountToCents(inputAmount);
-
-    if (inputAmountCents === null) {
-      return res.status(400).json({
-        error:
-          "Please provide a valid positive amount with up to 2 decimal places",
-      });
-    }
-
-    const existingBill = await Bill.findOne({
-      _id: id,
-      createdBy: req.userID,
-      "members._id": selectedMember,
-    });
-
-    if (!existingBill) {
-      return res.status(404).json({
-        error: "Bill not found or member does not belong to this bill",
-      });
-    }
-
-    const memberIndex = existingBill.members.findIndex(
-      (member: { _id: string }) => member._id.toString() === selectedMember,
-    );
-
-    if (memberIndex === -1) {
-      return res.status(404).json({
-        error: "Member not found in the bill",
-      });
-    }
-
-    const currentTotalCents = parseAmountToCents(
-      existingBill.members[memberIndex].totalSpends,
-      true,
-    );
-
-    if (currentTotalCents === null) {
-      return res.status(500).json({
-        error: "Existing spending total is invalid",
-      });
-    }
-
-    const newTotalCents = currentTotalCents + inputAmountCents;
-
-    if (!Number.isSafeInteger(newTotalCents)) {
-      return res.status(400).json({
-        error: "Updated amount exceeds the allowed limit",
-      });
-    }
-
-    const newTotalSpends = (newTotalCents / 100).toFixed(2);
-
-    const bill = await Bill.findOneAndUpdate(
-      {
-        _id: id,
-        createdBy: req.userID,
-        "members._id": selectedMember,
-      },
-      {
-        $set: {
-          "members.$.totalSpends": newTotalSpends,
-        },
-      },
-      { new: true },
-    );
-
-    if (!bill) {
-      return res.status(404).json({
-        error: "Bill not found",
-      });
-    }
-
-    return res.status(200).json(bill);
-  } catch (error) {
-    console.error("/add-amount:", error);
-
-    return res.status(503).json({
-      error: "Internal Server Error",
-    });
-  }
+router.put("/api/add-amount/:id", authenticate, async (req: any, res: any) => {
+  return updateMemberAmount(req, res, "add");
 });
 
-router.put("/api/sub-amount/:id", authenticate, async (req: any, res) => {
-  const { id } = req.params;
-  const { selectedMember, inputAmount } = req.body || {};
-
-  try {
-    if (
-      typeof id !== "string" ||
-      !/^[0-9a-fA-F]{24}$/.test(id) ||
-      typeof selectedMember !== "string" ||
-      !/^[0-9a-fA-F]{24}$/.test(selectedMember)
-    ) {
-      return res.status(400).json({
-        error: "Invalid bill or member ID",
-      });
-    }
-
-    const inputAmountCents = parseAmountToCents(inputAmount);
-
-    if (inputAmountCents === null) {
-      return res.status(400).json({
-        error:
-          "Please provide a valid positive amount with up to 2 decimal places",
-      });
-    }
-
-    const existingBill = await Bill.findOne({
-      _id: id,
-      createdBy: req.userID,
-      "members._id": selectedMember,
-    });
-
-    if (!existingBill) {
-      return res.status(404).json({
-        error: "Bill not found or member does not belong to this bill",
-      });
-    }
-
-    const memberIndex = existingBill.members.findIndex(
-      (member: { _id: string }) => member._id.toString() === selectedMember,
-    );
-
-    if (memberIndex === -1) {
-      return res.status(404).json({
-        error: "Member not found in the bill",
-      });
-    }
-
-    const currentTotalCents = parseAmountToCents(
-      existingBill.members[memberIndex].totalSpends,
-      true,
-    );
-
-    if (currentTotalCents === null) {
-      return res.status(500).json({
-        error: "Existing spending total is invalid",
-      });
-    }
-
-    if (inputAmountCents > currentTotalCents) {
-      return res.status(400).json({
-        error: "Cannot subtract more than the current spending total",
-      });
-    }
-
-    const newTotalCents = currentTotalCents - inputAmountCents;
-    const newTotalSpends = (newTotalCents / 100).toFixed(2);
-
-    const bill = await Bill.findOneAndUpdate(
-      {
-        _id: id,
-        createdBy: req.userID,
-        "members._id": selectedMember,
-      },
-      {
-        $set: {
-          "members.$.totalSpends": newTotalSpends,
-        },
-      },
-      { new: true },
-    );
-
-    if (!bill) {
-      return res.status(404).json({
-        error: "Bill not found",
-      });
-    }
-
-    return res.status(200).json(bill);
-  } catch (error) {
-    console.error("/sub-amount:", error);
-
-    return res.status(503).json({
-      error: "Internal Server Error",
-    });
-  }
+router.put("/api/sub-amount/:id", authenticate, async (req: any, res: any) => {
+  return updateMemberAmount(req, res, "subtract");
 });
 
 router.delete("/api/delete-bill/:id", authenticate, async (req: any, res) => {
