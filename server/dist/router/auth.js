@@ -15,176 +15,54 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const router = express_1.default.Router();
 const bcrypt = require("bcryptjs");
-const cookie_parser_1 = __importDefault(require("cookie-parser"));
-router.use((0, cookie_parser_1.default)());
-const authenticate = require("../middleware/authenticate");
-const mongoose = require("mongoose");
-const { ObjectId } = mongoose.Types;
 const jwt = require("jsonwebtoken");
 const User = require("../model/userSchema");
-const Bill = require("../model/billSchema");
-const parseAmountToCents = (value, allowZero = false) => {
-    if (typeof value !== "string" && typeof value !== "number") {
-        return null;
-    }
-    const amountString = String(value).trim();
-    // Allow only non-negative numbers with up to 2 decimal places.
-    if (!/^\d+(\.\d{1,2})?$/.test(amountString)) {
-        return null;
-    }
-    const amount = Number(amountString);
-    if (!Number.isFinite(amount)) {
-        return null;
-    }
-    if (allowZero ? amount < 0 : amount <= 0) {
-        return null;
-    }
-    const amountInCents = Math.round(amount * 100);
-    if (!Number.isSafeInteger(amountInCents)) {
-        return null;
-    }
-    return amountInCents;
-};
-const updateMemberAmount = (req, res, operation) => __awaiter(void 0, void 0, void 0, function* () {
-    const { id } = req.params;
-    const { selectedMember, inputAmount } = req.body || {};
-    try {
-        // 1. Validate IDs
-        if (typeof id !== "string" ||
-            !/^[0-9a-fA-F]{24}$/.test(id) ||
-            typeof selectedMember !== "string" ||
-            !/^[0-9a-fA-F]{24}$/.test(selectedMember)) {
-            return res.status(400).json({
-                error: "Invalid bill or member ID",
-            });
-        }
-        // 2. Validate amount
-        const inputAmountCents = parseAmountToCents(inputAmount);
-        if (inputAmountCents === null) {
-            return res.status(400).json({
-                error: "Please provide a valid positive amount with up to 2 decimal places",
-            });
-        }
-        // Retry if another request updates the total concurrently.
-        const MAX_RETRIES = 5;
-        for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-            // 3. Read the latest bill belonging to this user
-            const existingBill = yield Bill.findOne({
-                _id: id,
-                createdBy: req.userID,
-                "members._id": selectedMember,
-            });
-            if (!existingBill) {
-                return res.status(404).json({
-                    error: "Bill not found or member does not belong to this bill",
-                });
-            }
-            // 4. Find selected member
-            const memberIndex = existingBill.members.findIndex((member) => member._id.toString() === selectedMember);
-            if (memberIndex === -1) {
-                return res.status(404).json({
-                    error: "Member not found in the bill",
-                });
-            }
-            // 5. Read and validate the current stored total
-            const currentTotalStored = String(existingBill.members[memberIndex].totalSpends);
-            const currentTotalCents = parseAmountToCents(currentTotalStored, true);
-            if (currentTotalCents === null) {
-                return res.status(500).json({
-                    error: "Existing spending total is invalid",
-                });
-            }
-            // 6. Calculate the new total
-            let newTotalCents;
-            if (operation === "add") {
-                newTotalCents = currentTotalCents + inputAmountCents;
-            }
-            else {
-                if (inputAmountCents > currentTotalCents) {
-                    return res.status(400).json({
-                        error: "Cannot subtract more than the current spending total",
-                    });
-                }
-                newTotalCents = currentTotalCents - inputAmountCents;
-            }
-            if (!Number.isSafeInteger(newTotalCents)) {
-                return res.status(400).json({
-                    error: "Updated amount exceeds the allowed limit",
-                });
-            }
-            const newTotalSpends = (newTotalCents / 100).toFixed(2);
-            // 7. Atomic conditional update
-            // Update only if the stored total is still the value we read.
-            const updatedBill = yield Bill.findOneAndUpdate({
-                _id: id,
-                createdBy: req.userID,
-                members: {
-                    $elemMatch: {
-                        _id: selectedMember,
-                        totalSpends: currentTotalStored,
-                    },
-                },
-            }, {
-                $set: {
-                    "members.$.totalSpends": newTotalSpends,
-                },
-            }, {
-                new: true,
-            });
-            if (updatedBill) {
-                return res.status(200).json(updatedBill);
-            }
-            // Another request changed the total.
-            // Retry using the latest database value.
-        }
-        // 8. Too many concurrent update conflicts
-        return res.status(409).json({
-            error: "Unable to update spending due to concurrent changes. Please try again.",
-        });
-    }
-    catch (error) {
-        console.error(`/api/${operation}-amount:`, error);
-        return res.status(503).json({
-            error: "Internal Server Error",
-        });
-    }
-});
+// REGISTER
 router.post("/api/register", (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { name, email, phone, password, cpassword } = req.body;
     const regex = /^[0-9]+$/;
     if (!name || !email || !phone || !password || !cpassword) {
         return res.status(206).json({ error: "Fill all the fields" });
     }
-    else if (password !== cpassword) {
+    if (password !== cpassword) {
         return res.status(412).json({ error: "Password doesn't match" });
     }
-    else if (password.length < 6) {
+    if (password.length < 6) {
         return res
             .status(412)
             .json({ error: "Length of password must be of atleast 6" });
     }
-    else if (phone.length < 10) {
-        return res.status(412).json({ error: "Invalid Phone number" });
-    }
-    else if (!regex.test(phone)) {
+    if (phone.length < 10 || !regex.test(phone)) {
         return res.status(412).json({ error: "Invalid Phone number" });
     }
     try {
-        const emailExist = yield User.findOne({ email: email });
+        const emailExist = yield User.findOne({ email });
         if (emailExist) {
-            return res.status(422).json({ error: "Email id already registered" });
+            return res.status(422).json({
+                error: "Email id already registered",
+            });
         }
-        const user = new User({ name, email, phone, password });
+        const user = new User({
+            name,
+            email,
+            phone,
+            password,
+        });
         const userRegister = yield user.save();
         if (userRegister) {
-            return res.status(200).json({ message: "User registered successfully" });
+            return res.status(200).json({
+                message: "User registered successfully",
+            });
         }
     }
     catch (error) {
         console.log("/register " + error);
-        res.status(503).json({ error: "Internal Server Error" });
+        return res.status(503).json({
+            error: "Internal Server Error",
+        });
     }
 }));
+// LOGIN
 router.post("/api/login", (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { email, password } = req.body;
     if (!email || !password) {
@@ -223,119 +101,7 @@ router.post("/api/login", (req, res) => __awaiter(void 0, void 0, void 0, functi
         });
     }
 }));
-router.post("/create-new-bill", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    try {
-        const { title, memberNames } = req.body || {};
-        if (typeof title !== "string" || !title.trim()) {
-            return res.status(400).json({
-                error: "Please provide a valid bill title",
-            });
-        }
-        if (!Array.isArray(memberNames) || memberNames.length === 0) {
-            return res.status(400).json({
-                error: "Please add at least one member",
-            });
-        }
-        const normalizedMemberNames = [];
-        for (let index = 0; index < memberNames.length; index++) {
-            const memberName = memberNames[index];
-            if (typeof memberName !== "string" || !memberName.trim()) {
-                return res.status(400).json({
-                    error: `Please provide a valid name for member ${index + 1}`,
-                });
-            }
-            normalizedMemberNames.push(memberName.trim());
-        }
-        const newBill = new Bill({
-            title: title.trim(),
-            members: normalizedMemberNames.map((memberName) => ({
-                name: memberName,
-            })),
-            createdBy: req.userID,
-        });
-        const savedBill = yield newBill.save();
-        return res.status(200).json(savedBill);
-    }
-    catch (error) {
-        console.error("/create-new-bill:", error);
-        return res.status(503).json({
-            error: "Internal Server Error",
-        });
-    }
-}));
-router.put("/api/add-amount/:id", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    return updateMemberAmount(req, res, "add");
-}));
-router.put("/api/sub-amount/:id", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    return updateMemberAmount(req, res, "subtract");
-}));
-router.delete("/api/delete-bill/:id", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { id } = req.params;
-    if (!ObjectId.isValid(id)) {
-        return res.status(400).json({
-            error: "Invalid ID format",
-        });
-    }
-    try {
-        const bill = yield Bill.findOne({
-            _id: id,
-            createdBy: req.userID,
-        });
-        if (!bill) {
-            return res.status(404).json({
-                error: "Bill not found",
-            });
-        }
-        yield bill.deleteOne();
-        return res.status(200).json({
-            message: "Post deleted successfully",
-        });
-    }
-    catch (error) {
-        console.log("/delete " + error);
-        return res.status(503).json({
-            error: "Internal Server Error",
-        });
-    }
-}));
-router.get("/api/get-bills", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    try {
-        const bills = yield Bill.find({ createdBy: req.userID })
-            .select("-members")
-            .sort("-date");
-        res.status(200).json(bills);
-    }
-    catch (error) {
-        console.log("/getBills " + error);
-        res.status(503).json({ error: "Internal Server Error" });
-    }
-}));
-router.get("/:id/api/get-single-bill", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { id } = req.params;
-    if (!ObjectId.isValid(id)) {
-        return res.status(400).json({
-            error: "Invalid ID format",
-        });
-    }
-    try {
-        const bill = yield Bill.findOne({
-            _id: id,
-            createdBy: req.userID,
-        });
-        if (!bill) {
-            return res.status(404).json({
-                error: "Bill not found",
-            });
-        }
-        return res.status(200).json(bill);
-    }
-    catch (error) {
-        console.log("/getsinglebill " + error);
-        return res.status(503).json({
-            error: "Internal Server Error",
-        });
-    }
-}));
+// LOGOUT
 router.get("/api/logout", (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a;
     const token = (_a = req.cookies) === null || _a === void 0 ? void 0 : _a.jwtoken;
@@ -357,7 +123,7 @@ router.get("/api/logout", (req, res) => __awaiter(void 0, void 0, void 0, functi
             if (decoded === null || decoded === void 0 ? void 0 : decoded._id) {
                 yield User.updateOne({ _id: decoded._id }, {
                     $pull: {
-                        tokens: { token: token },
+                        tokens: { token },
                     },
                 });
             }
@@ -374,7 +140,4 @@ router.get("/api/logout", (req, res) => __awaiter(void 0, void 0, void 0, functi
         });
     }
 }));
-router.get("/", (req, res) => {
-    res.json({ message: "Hello, TypeScript Node Express!" });
-});
 module.exports = router;

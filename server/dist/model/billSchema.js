@@ -20,10 +20,6 @@ const billSchema = new mongoose_1.default.Schema({
                 type: String,
                 required: true,
             },
-            totalSpends: {
-                type: String,
-                default: "0",
-            },
         },
     ],
     createdBy: {
