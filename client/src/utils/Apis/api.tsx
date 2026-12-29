@@ -8,3 +8,7 @@ export const ADD_AMOUNT = "api/add-amount";
 export const SUBTRACT_AMOUNT = "api/sub-amount";
 export const GET_EXPENSES = "api/get-expenses";
 export const GET_EXPENSE_SUMMARY = "api/get-expense-summary";
+export const GET_SINGLE_EXPENSE = "api/get-single-expense";
+export const UPDATE_EXPENSE = "api/update-expense";
+export const DELETE_EXPENSE = "api/delete-expense";
+export const CREATE_EXPENSE = "api/create-expense";

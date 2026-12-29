@@ -7,6 +7,7 @@ import {
   GET_SINGLE_BILL,
   GET_EXPENSES,
   GET_EXPENSE_SUMMARY,
+  DELETE_EXPENSE,
 } from "@/utils/Apis/api";
 
 import Sidebar from "../../components/Sidebar";
@@ -19,6 +20,8 @@ import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import CalendarTodayOutlinedIcon from "@mui/icons-material/CalendarTodayOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 
 function BillPage() {
   const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
@@ -31,6 +34,9 @@ function BillPage() {
   const [isExpensesLoading, setIsExpensesLoading] = useState(false);
   const [expenseSummary, setExpenseSummary] = useState<any>(null);
   const [isSummaryLoading, setIsSummaryLoading] = useState(false);
+  const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(
+    null,
+  );
 
   const [message, setMessage] = useState({ text: "", type: "" });
 
@@ -178,6 +184,90 @@ function BillPage() {
     }).format((amount || 0) / 100);
   };
 
+  const refreshExpenseData = async () => {
+    if (typeof id !== "string") return;
+
+    try {
+      const [expensesRes, summaryRes] = await Promise.all([
+        fetch(`${BASE_URL}/${GET_EXPENSES}/${id}`, {
+          method: "GET",
+          credentials: "include",
+        }),
+        fetch(`${BASE_URL}/${GET_EXPENSE_SUMMARY}/${id}`, {
+          method: "GET",
+          credentials: "include",
+        }),
+      ]);
+
+      if (expensesRes.status === 401 || summaryRes.status === 401) {
+        router.push(LOGIN);
+        return;
+      }
+
+      const expensesData = await expensesRes.json();
+      const summaryData = await summaryRes.json();
+
+      if (!expensesRes.ok || !summaryRes.ok) {
+        throw new Error("Unable to refresh expense information.");
+      }
+
+      setExpenses(expensesData.expenses || []);
+      setExpenseSummary(summaryData);
+    } catch (error) {
+      setMessage({
+        text:
+          error instanceof Error
+            ? error.message
+            : "Unable to refresh expense information.",
+        type: "error",
+      });
+    }
+  };
+
+  const handleDeleteExpense = async (expenseId: string) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this expense? This action cannot be undone.",
+    );
+
+    if (!confirmed) return;
+
+    setDeletingExpenseId(expenseId);
+    setMessage({ text: "", type: "" });
+
+    try {
+      const res = await fetch(`${BASE_URL}/${DELETE_EXPENSE}/${expenseId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+
+      if (res.status === 401) {
+        router.push(LOGIN);
+        return;
+      }
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Unable to delete expense.");
+      }
+
+      await refreshExpenseData();
+
+      setMessage({
+        text: "Expense deleted successfully.",
+        type: "success",
+      });
+    } catch (error) {
+      setMessage({
+        text:
+          error instanceof Error ? error.message : "Unable to delete expense.",
+        type: "error",
+      });
+    } finally {
+      setDeletingExpenseId(null);
+    }
+  };
+
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50">
       <Sidebar />
@@ -225,14 +315,6 @@ function BillPage() {
                 >
                   <AddIcon fontSize="small" />
                   Add Expenses
-                </Link>
-
-                <Link
-                  href={`/${username}/${billname}/${id}/subtractexpenses`}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 active:scale-[0.98] sm:flex-none"
-                >
-                  <RemoveIcon fontSize="small" />
-                  Subtract Expenses
                 </Link>
               </div>
             </div>
@@ -503,26 +585,46 @@ function BillPage() {
                           </div>
                         </div>
 
-                        <div className="sm:text-right">
-                          <p className="text-xl font-bold text-gray-900">
-                            {new Intl.NumberFormat("en-IN", {
-                              style: "currency",
-                              currency: "INR",
-                              maximumFractionDigits: 2,
-                            }).format(expense.amountPaise / 100)}
-                          </p>
+                        <div className="flex flex-wrap items-center justify-between gap-4 sm:justify-end">
+                          <div className="sm:text-right">
+                            <p className="text-xl font-bold text-gray-900">
+                              {formatPaise(expense.amountPaise)}
+                            </p>
 
-                          <span
-                            className={`mt-1 inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${
-                              expense.splitType === "equal"
-                                ? "bg-blue-50 text-blue-700"
-                                : "bg-purple-50 text-purple-700"
-                            }`}
-                          >
-                            {expense.splitType === "equal"
-                              ? "Equal Split"
-                              : "Custom Split"}
-                          </span>
+                            <span
+                              className={`mt-1 inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                expense.splitType === "equal"
+                                  ? "bg-blue-50 text-blue-700"
+                                  : "bg-purple-50 text-purple-700"
+                              }`}
+                            >
+                              {expense.splitType === "equal"
+                                ? "Equal Split"
+                                : "Custom Split"}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <Link
+                              href={`/${username}/${billname}/${id}/edit-expense/${expense._id}`}
+                              className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+                            >
+                              <EditOutlinedIcon style={{ fontSize: 16 }} />
+                              Edit
+                            </Link>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteExpense(expense._id)}
+                              disabled={deletingExpenseId === expense._id}
+                              className="flex items-center gap-1.5 rounded-lg border border-red-100 bg-white px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <DeleteOutlineIcon style={{ fontSize: 16 }} />
+                              {deletingExpenseId === expense._id
+                                ? "Deleting..."
+                                : "Delete"}
+                            </button>
+                          </div>
                         </div>
                       </div>
 
