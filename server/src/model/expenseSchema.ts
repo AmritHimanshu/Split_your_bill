@@ -114,16 +114,20 @@ expenseSchema.pre("validate", function (next) {
 
   const participants = expense.participants || [];
 
+  if (participants.length === 0) {
+    return next(new Error("At least one participant is required"));
+  }
+
+  // 1. Prevent duplicate participants
   const memberIds = participants.map((participant: any) =>
     participant.memberId.toString(),
   );
 
-  // Prevent duplicate participants
   if (new Set(memberIds).size !== memberIds.length) {
     return next(new Error("Duplicate participants are not allowed"));
   }
 
-  // Ensure all participant shares equal the expense amount
+  // 2. Validate total participant shares
   const totalShares = participants.reduce(
     (total: number, participant: any) => total + participant.sharePaise,
     0,
@@ -133,6 +137,35 @@ expenseSchema.pre("validate", function (next) {
     return next(
       new Error("Total participant shares must equal the expense amount"),
     );
+  }
+
+  // 3. Validate equal splitting
+  if (expense.splitType === "equal") {
+    const participantCount = participants.length;
+
+    const baseShare = Math.floor(expense.amountPaise / participantCount);
+
+    const remainder = expense.amountPaise % participantCount;
+
+    const expectedShares = participants.map(
+      (_: any, index: number) => baseShare + (index < remainder ? 1 : 0),
+    );
+
+    const actualShares = participants.map(
+      (participant: any) => participant.sharePaise,
+    );
+
+    const sortedExpected = [...expectedShares].sort((a, b) => a - b);
+
+    const sortedActual = [...actualShares].sort((a, b) => a - b);
+
+    const isValidEqualSplit = sortedExpected.every(
+      (share, index) => share === sortedActual[index],
+    );
+
+    if (!isValidEqualSplit) {
+      return next(new Error("Participant shares are not equally distributed"));
+    }
   }
 
   next();
