@@ -6,3 +6,5 @@ export const DELETE_BILL = "api/delete-bill";
 export const GET_SINGLE_BILL = "api/get-single-bill";
 export const ADD_AMOUNT = "api/add-amount";
 export const SUBTRACT_AMOUNT = "api/sub-amount";
+export const GET_EXPENSES = "api/get-expenses";
+export const GET_EXPENSE_SUMMARY = "api/get-expense-summary";
