@@ -16,8 +16,8 @@ require("./db/conn");
 // Middleware
 app.use(
   cors({
-    // origin: true, // Allow all origins for development; adjust in production,
-    origin: "https://split-your-bill.vercel.app",
+    origin: true, // Allow all origins for development; adjust in production,
+    // origin: "https://split-your-bill.vercel.app",
     credentials: true,
   }),
 );
