@@ -366,7 +366,7 @@ function EditExpense() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex h-screen overflow-hidden bg-slate-50">
       <Sidebar />
 
       <main className="flex-1 min-w-0 overflow-y-auto px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
