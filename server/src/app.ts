@@ -32,6 +32,7 @@ app.use(cookieParser());
 app.use(require("./router/auth"));
 app.use(require("./router/bill"));
 app.use(require("./router/expense"));
+app.use(require("./router/settlement"));
 
 // Health check
 app.get("/", (req, res) => {
