@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -22,6 +21,10 @@ const billSchema = new mongoose.Schema({
   createdBy: {
     type: ObjectId,
     ref: "USER",
+  },
+  settlementVersion: {
+    type: Number,
+    default: 0,
   },
 });
 
