@@ -26,6 +26,10 @@ const billSchema = new mongoose_1.default.Schema({
         type: ObjectId,
         ref: "USER",
     },
+    settlementVersion: {
+        type: Number,
+        default: 0,
+    },
 });
 const Bill = mongoose_1.default.model("BILL", billSchema);
 module.exports = Bill;
