@@ -8,7 +8,20 @@ import {
   GET_EXPENSES,
   GET_EXPENSE_SUMMARY,
   DELETE_EXPENSE,
+  GET_ADJUSTED_BALANCES,
+  GET_SETTLEMENT_SUGGESTIONS,
+  CREATE_SETTLEMENT,
+  GET_SETTLEMENTS,
+  COMPLETE_SETTLEMENT,
 } from "@/utils/Apis/api";
+
+import type {
+  AdjustedBalanceResponse,
+  SettlementSuggestionsResponse,
+  SettlementSuggestion,
+  SettlementRecord,
+  SettlementsResponse,
+} from "@/utils/Types/interfaces";
 
 import Sidebar from "../../components/Sidebar";
 import Message from "@/pages/components/Message";
@@ -37,6 +50,29 @@ function BillPage() {
   const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(
     null,
   );
+  const [adjustedBalances, setAdjustedBalances] =
+    useState<AdjustedBalanceResponse | null>(null);
+  const [isAdjustedBalancesLoading, setIsAdjustedBalancesLoading] =
+    useState(false);
+  const [settlementSuggestions, setSettlementSuggestions] =
+    useState<SettlementSuggestionsResponse | null>(null);
+  const [isSuggestionsLoading, setIsSuggestionsLoading] = useState(false);
+  // Settlement History
+  const [settlements, setSettlements] = useState<SettlementRecord[]>([]);
+  const [isSettlementsLoading, setIsSettlementsLoading] = useState(false);
+  // Track the settlement currently being completed
+  const [completingSettlementId, setCompletingSettlementId] = useState<
+    string | null
+  >(null);
+  // Create Settlement Form
+  const [selectedSuggestion, setSelectedSuggestion] =
+    useState<SettlementSuggestion | null>(null);
+  const [settlementAmount, setSettlementAmount] = useState("");
+  const [settlementNote, setSettlementNote] = useState("");
+  const [settlementDate, setSettlementDate] = useState(
+    new Date().toISOString().split("T")[0],
+  );
+  const [isCreatingSettlement, setIsCreatingSettlement] = useState(false);
 
   const [message, setMessage] = useState({ text: "", type: "" });
 
@@ -168,6 +204,155 @@ function BillPage() {
     getExpenseSummary();
   }, [id, BASE_URL, router]);
 
+  // Fetch settlement-adjusted balances
+  useEffect(() => {
+    if (typeof id !== "string") return;
+
+    const getAdjustedBalances = async () => {
+      setIsAdjustedBalancesLoading(true);
+
+      try {
+        const res = await fetch(`${BASE_URL}/${GET_ADJUSTED_BALANCES}/${id}`, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+        });
+
+        if (res.status === 401) {
+          router.push(LOGIN);
+          return;
+        }
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(
+            data.error || "Unable to retrieve settlement balances.",
+          );
+        }
+
+        setAdjustedBalances(data);
+      } catch (error) {
+        console.error("Adjusted balances error:", error);
+
+        setMessage({
+          text:
+            error instanceof Error
+              ? error.message
+              : "Unable to retrieve settlement balances.",
+          type: "error",
+        });
+      } finally {
+        setIsAdjustedBalancesLoading(false);
+      }
+    };
+
+    getAdjustedBalances();
+  }, [id, BASE_URL, router]);
+
+  // Fetch automatic settlement suggestions
+  useEffect(() => {
+    if (typeof id !== "string") return;
+
+    const getSettlementSuggestions = async () => {
+      setIsSuggestionsLoading(true);
+
+      try {
+        const res = await fetch(
+          `${BASE_URL}/${GET_SETTLEMENT_SUGGESTIONS}/${id}`,
+          {
+            method: "GET",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            credentials: "include",
+          },
+        );
+
+        if (res.status === 401) {
+          router.push(LOGIN);
+          return;
+        }
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(
+            data.error || "Unable to retrieve settlement suggestions.",
+          );
+        }
+
+        setSettlementSuggestions(data);
+      } catch (error) {
+        console.error("Settlement suggestions error:", error);
+
+        setMessage({
+          text:
+            error instanceof Error
+              ? error.message
+              : "Unable to retrieve settlement suggestions.",
+          type: "error",
+        });
+      } finally {
+        setIsSuggestionsLoading(false);
+      }
+    };
+
+    getSettlementSuggestions();
+  }, [id, BASE_URL, router]);
+
+  // Fetch settlement history
+  useEffect(() => {
+    if (typeof id !== "string") return;
+
+    const getSettlements = async () => {
+      setIsSettlementsLoading(true);
+
+      try {
+        const res = await fetch(`${BASE_URL}/${GET_SETTLEMENTS}/${id}`, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+        });
+
+        if (res.status === 401) {
+          router.push(LOGIN);
+          return;
+        }
+
+        const data = (await res.json()) as SettlementsResponse & {
+          error?: string;
+        };
+
+        if (!res.ok) {
+          throw new Error(
+            data.error || "Unable to retrieve settlement history.",
+          );
+        }
+
+        setSettlements(data.settlements || []);
+      } catch (error) {
+        console.error("Settlement history error:", error);
+
+        setMessage({
+          text:
+            error instanceof Error
+              ? error.message
+              : "Unable to retrieve settlement history.",
+          type: "error",
+        });
+      } finally {
+        setIsSettlementsLoading(false);
+      }
+    };
+
+    getSettlements();
+  }, [id, BASE_URL, router]);
+
   const formattedDate =
     billData &&
     new Date(billData?.date).toLocaleDateString(undefined, {
@@ -221,6 +406,219 @@ function BillPage() {
             : "Unable to refresh expense information.",
         type: "error",
       });
+    }
+  };
+
+  const handleCreateSettlement = async () => {
+    if (!selectedSuggestion || typeof id !== "string") {
+      return;
+    }
+
+    // Validate amount
+    const amount = Number(settlementAmount);
+
+    if (
+      !settlementAmount.trim() ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      !/^\d+(\.\d{1,2})?$/.test(settlementAmount.trim())
+    ) {
+      setMessage({
+        text: "Please enter a valid settlement amount.",
+        type: "error",
+      });
+      return;
+    }
+
+    if (!settlementDate) {
+      setMessage({
+        text: "Please select a settlement date.",
+        type: "error",
+      });
+      return;
+    }
+
+    setIsCreatingSettlement(true);
+
+    try {
+      const res = await fetch(`${BASE_URL}/${CREATE_SETTLEMENT}/${id}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          fromMemberId: selectedSuggestion.fromMemberId,
+          toMemberId: selectedSuggestion.toMemberId,
+          amount,
+          settlementDate: new Date(
+            `${settlementDate}T00:00:00.000Z`,
+          ).toISOString(),
+          note: settlementNote.trim(),
+        }),
+      });
+
+      if (res.status === 401) {
+        router.push(LOGIN);
+        return;
+      }
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Unable to create settlement.");
+      }
+
+      setMessage({
+        text: data.message || "Settlement recorded successfully!",
+        type: "success",
+      });
+
+      // Close and reset the form
+      setSelectedSuggestion(null);
+      setSettlementAmount("");
+      setSettlementNote("");
+      setSettlementDate(new Date().toISOString().split("T")[0]);
+
+      // Refresh adjusted balances and suggestions
+      const [balanceRes, suggestionRes] = await Promise.all([
+        fetch(`${BASE_URL}/${GET_ADJUSTED_BALANCES}/${id}`, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+        }),
+        fetch(`${BASE_URL}/${GET_SETTLEMENT_SUGGESTIONS}/${id}`, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+        }),
+      ]);
+
+      if (balanceRes.status === 401 || suggestionRes.status === 401) {
+        router.push(LOGIN);
+        return;
+      }
+
+      if (!balanceRes.ok || !suggestionRes.ok) {
+        throw new Error(
+          "Settlement was recorded, but refreshing the data failed. Please reload the page.",
+        );
+      }
+
+      const [balanceData, suggestionData] = await Promise.all([
+        balanceRes.json(),
+        suggestionRes.json(),
+      ]);
+
+      setAdjustedBalances(balanceData);
+      setSettlementSuggestions(suggestionData);
+    } catch (error) {
+      console.error("Create settlement error:", error);
+
+      setMessage({
+        text:
+          error instanceof Error
+            ? error.message
+            : "Unable to create settlement.",
+        type: "error",
+      });
+    } finally {
+      setIsCreatingSettlement(false);
+    }
+  };
+
+  const handleCompleteSettlement = async (settlementId: string) => {
+    if (typeof id !== "string") return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to mark this settlement as completed? This action cannot be reversed.",
+    );
+
+    if (!confirmed) return;
+
+    setCompletingSettlementId(settlementId);
+
+    try {
+      const res = await fetch(
+        `${BASE_URL}/${COMPLETE_SETTLEMENT}/${settlementId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+        },
+      );
+
+      if (res.status === 401) {
+        router.push(LOGIN);
+        return;
+      }
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Unable to complete settlement.");
+      }
+
+      // Refresh all settlement-related data
+      const [settlementRes, balanceRes, suggestionRes] = await Promise.all([
+        fetch(`${BASE_URL}/${GET_SETTLEMENTS}/${id}`, {
+          credentials: "include",
+        }),
+        fetch(`${BASE_URL}/${GET_ADJUSTED_BALANCES}/${id}`, {
+          credentials: "include",
+        }),
+        fetch(`${BASE_URL}/${GET_SETTLEMENT_SUGGESTIONS}/${id}`, {
+          credentials: "include",
+        }),
+      ]);
+
+      if (
+        settlementRes.status === 401 ||
+        balanceRes.status === 401 ||
+        suggestionRes.status === 401
+      ) {
+        router.push(LOGIN);
+        return;
+      }
+
+      if (!settlementRes.ok || !balanceRes.ok || !suggestionRes.ok) {
+        throw new Error(
+          "Settlement completed, but refreshing the dashboard failed. Please reload the page.",
+        );
+      }
+
+      const [settlementData, balanceData, suggestionData] = await Promise.all([
+        settlementRes.json(),
+        balanceRes.json(),
+        suggestionRes.json(),
+      ]);
+
+      setSettlements(settlementData.settlements || []);
+      setAdjustedBalances(balanceData);
+      setSettlementSuggestions(suggestionData);
+
+      setMessage({
+        text: data.message || "Settlement completed successfully!",
+        type: "success",
+      });
+    } catch (error) {
+      console.error("Complete settlement error:", error);
+
+      setMessage({
+        text:
+          error instanceof Error
+            ? error.message
+            : "Unable to complete settlement.",
+        type: "error",
+      });
+    } finally {
+      setCompletingSettlementId(null);
     }
   };
 
@@ -352,8 +750,6 @@ function BillPage() {
                 </div>
               </div>
             </div>
-
-            {/* Members Section */}
 
             {/* Members Section */}
             <div>
@@ -510,6 +906,434 @@ function BillPage() {
                     })}
                   </div>
                 </>
+              )}
+            </div>
+
+            {/* Settlement Overview */}
+            <div className="mt-8">
+              <h2 className="text-2xl font-semibold mb-4">
+                Settlement Overview
+              </h2>
+
+              {isAdjustedBalancesLoading ? (
+                <p className="text-gray-500">Loading settlement balances...</p>
+              ) : adjustedBalances ? (
+                <>
+                  {/* Settlement Statistics */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                    <div className="p-4 rounded-lg border">
+                      <p className="text-sm text-gray-500">
+                        Members Owing Money
+                      </p>
+                      <p className="text-2xl font-semibold">
+                        {
+                          adjustedBalances.members.filter(
+                            (member) => member.adjustedBalancePaise < 0,
+                          ).length
+                        }
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-lg border">
+                      <p className="text-sm text-gray-500">
+                        Members Owed Money
+                      </p>
+                      <p className="text-2xl font-semibold">
+                        {
+                          adjustedBalances.members.filter(
+                            (member) => member.adjustedBalancePaise > 0,
+                          ).length
+                        }
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-lg border">
+                      <p className="text-sm text-gray-500">
+                        Completed Settlements
+                      </p>
+                      <p className="text-2xl font-semibold">
+                        {adjustedBalances.completedSettlementCount}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Member Adjusted Balances */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {adjustedBalances.members.map((member) => (
+                      <div
+                        key={member.memberId}
+                        className="p-4 rounded-lg border shadow-sm"
+                      >
+                        <h3 className="font-semibold text-lg">{member.name}</h3>
+
+                        {member.adjustedBalancePaise > 0 ? (
+                          <p className="mt-2 text-green-600 font-medium">
+                            Gets back {formatPaise(member.adjustedBalancePaise)}
+                          </p>
+                        ) : member.adjustedBalancePaise < 0 ? (
+                          <p className="mt-2 text-red-600 font-medium">
+                            Owes{" "}
+                            {formatPaise(Math.abs(member.adjustedBalancePaise))}
+                          </p>
+                        ) : (
+                          <p className="mt-2 text-gray-500 font-medium">
+                            Settled
+                          </p>
+                        )}
+
+                        <div className="mt-3 text-sm text-gray-500 space-y-1">
+                          <p>
+                            Expense balance:{" "}
+                            {formatPaise(member.expenseNetBalancePaise)}
+                          </p>
+                          <p>
+                            Payments sent:{" "}
+                            {formatPaise(member.paymentsSentPaise)}
+                          </p>
+                          <p>
+                            Payments received:{" "}
+                            {formatPaise(member.paymentsReceivedPaise)}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Pending Settlement Information */}
+                  <p className="mt-4 text-sm text-gray-500">
+                    Pending settlements:{" "}
+                    {adjustedBalances.pendingSettlementCount}
+                  </p>
+                </>
+              ) : (
+                <p className="text-gray-500">
+                  Settlement information is currently unavailable.
+                </p>
+              )}
+            </div>
+
+            {/* Automatic Settlement Suggestions */}
+            <div className="mt-10">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                <div>
+                  <h2 className="text-2xl font-semibold">
+                    Suggested Settlements
+                  </h2>
+                  <p className="text-sm text-gray-500 mt-1">
+                    Recommended payments to settle all outstanding balances.
+                  </p>
+                </div>
+
+                {settlementSuggestions && (
+                  <span className="text-sm text-gray-500">
+                    {settlementSuggestions.suggestionCount} suggested payments
+                  </span>
+                )}
+              </div>
+
+              {isSuggestionsLoading ? (
+                <p className="text-gray-500">
+                  Generating settlement suggestions...
+                </p>
+              ) : settlementSuggestions ? (
+                settlementSuggestions.suggestions.length > 0 ? (
+                  <>
+                    {/* Total Suggested Amount */}
+                    <div className="p-5 rounded-lg border mb-5">
+                      <p className="text-sm text-gray-500">
+                        Total Amount to Settle
+                      </p>
+
+                      <p className="text-3xl font-bold mt-1">
+                        {formatPaise(settlementSuggestions.totalSuggestedPaise)}
+                      </p>
+
+                      <p className="text-sm text-gray-500 mt-2">
+                        These payments will settle the current outstanding
+                        balances when successfully completed.
+                      </p>
+                    </div>
+
+                    {/* Suggested Payments */}
+                    <div className="space-y-4">
+                      {settlementSuggestions.suggestions.map(
+                        (suggestion, index) => (
+                          <div
+                            key={`${suggestion.fromMemberId}-${suggestion.toMemberId}-${index}`}
+                            className="p-4 rounded-lg border shadow-sm"
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                              <div>
+                                <p className="font-semibold text-lg">
+                                  {suggestion.fromMemberName}
+                                </p>
+
+                                <p className="text-sm text-gray-500">Pays</p>
+
+                                <p className="font-semibold text-lg">
+                                  {suggestion.toMemberName}
+                                </p>
+                              </div>
+
+                              <div className="sm:text-right">
+                                <p className="text-sm text-gray-500">
+                                  Suggested Amount
+                                </p>
+
+                                <p className="text-xl font-bold">
+                                  {formatPaise(suggestion.amountPaise)}
+                                </p>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedSuggestion(suggestion);
+                                    setSettlementAmount(
+                                      (suggestion.amountPaise / 100).toFixed(2),
+                                    );
+                                    setSettlementNote("");
+                                    setSettlementDate(
+                                      new Date().toISOString().split("T")[0],
+                                    );
+                                  }}
+                                  className="mt-3 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition"
+                                >
+                                  Record Payment
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ),
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="p-5 rounded-lg border">
+                    <p className="font-semibold">Everyone is settled!</p>
+                    <p className="text-sm text-gray-500 mt-1">
+                      There are no outstanding balances requiring payment.
+                    </p>
+                  </div>
+                )
+              ) : (
+                <p className="text-gray-500">
+                  Settlement suggestions are currently unavailable.
+                </p>
+              )}
+            </div>
+
+            {/* Create Settlement Form */}
+            {selectedSuggestion && (
+              <div className="mt-8 p-6 border rounded-xl shadow-sm">
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-xl font-semibold">Record Settlement</h2>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSuggestion(null)}
+                    className="text-gray-500 hover:text-red-500 text-xl"
+                  >
+                    &times;
+                  </button>
+                </div>
+
+                {/* Payment Participants */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+                  <div>
+                    <label className="block text-sm font-medium mb-2">
+                      Paid By
+                    </label>
+
+                    <input
+                      type="text"
+                      value={selectedSuggestion.fromMemberName}
+                      disabled
+                      className="w-full p-3 border rounded-lg bg-gray-100"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium mb-2">
+                      Paid To
+                    </label>
+
+                    <input
+                      type="text"
+                      value={selectedSuggestion.toMemberName}
+                      disabled
+                      className="w-full p-3 border rounded-lg bg-gray-100"
+                    />
+                  </div>
+                </div>
+
+                {/* Amount */}
+                <div className="mb-5">
+                  <label className="block text-sm font-medium mb-2">
+                    Settlement Amount (₹)
+                  </label>
+
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={settlementAmount}
+                    onChange={(e) => setSettlementAmount(e.target.value)}
+                    placeholder="Enter settlement amount"
+                    className="w-full p-3 border rounded-lg"
+                  />
+                </div>
+
+                {/* Settlement Date */}
+                <div className="mb-5">
+                  <label className="block text-sm font-medium mb-2">
+                    Settlement Date
+                  </label>
+
+                  <input
+                    type="date"
+                    value={settlementDate}
+                    onChange={(e) => setSettlementDate(e.target.value)}
+                    className="w-full p-3 border rounded-lg"
+                  />
+                </div>
+
+                {/* Note */}
+                <div className="mb-6">
+                  <label className="block text-sm font-medium mb-2">
+                    Note (Optional)
+                  </label>
+
+                  <textarea
+                    value={settlementNote}
+                    onChange={(e) => setSettlementNote(e.target.value)}
+                    placeholder="E.g. Paid through UPI"
+                    rows={3}
+                    maxLength={300}
+                    className="w-full p-3 border rounded-lg resize-none"
+                  />
+                </div>
+
+                {/* Submit Button - API integration comes next */}
+                <button
+                  type="button"
+                  onClick={handleCreateSettlement}
+                  disabled={isCreatingSettlement}
+                  className="w-full sm:w-auto px-6 py-3 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {isCreatingSettlement ? "Recording..." : "Record Settlement"}
+                </button>
+              </div>
+            )}
+
+            {/* Settlement History */}
+            <div className="mt-10">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+                <div>
+                  <h2 className="text-2xl font-semibold">Settlement History</h2>
+
+                  <p className="text-sm text-gray-500 mt-1">
+                    Track all recorded payments between bill members.
+                  </p>
+                </div>
+
+                <span className="text-sm text-gray-500">
+                  {settlements.length} recorded settlements
+                </span>
+              </div>
+
+              {isSettlementsLoading ? (
+                <p className="text-gray-500">Loading settlement history...</p>
+              ) : settlements.length > 0 ? (
+                <div className="space-y-4">
+                  {settlements.map((settlement) => (
+                    <div
+                      key={settlement._id}
+                      className="p-5 border rounded-xl shadow-sm"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                        {/* Payment Details */}
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-semibold text-lg">
+                              {settlement.fromMemberName}
+                            </h3>
+
+                            <span className="text-gray-400">→</span>
+
+                            <h3 className="font-semibold text-lg">
+                              {settlement.toMemberName}
+                            </h3>
+                          </div>
+
+                          <p className="text-sm text-gray-500 mt-2">
+                            Date:{" "}
+                            {new Date(
+                              settlement.settlementDate,
+                            ).toLocaleDateString("en-IN")}
+                          </p>
+
+                          {settlement.note && (
+                            <p className="text-sm text-gray-500 mt-1">
+                              Note: {settlement.note}
+                            </p>
+                          )}
+
+                          {settlement.completedAt && (
+                            <p className="text-sm text-gray-500 mt-1">
+                              Completed on:{" "}
+                              {new Date(
+                                settlement.completedAt,
+                              ).toLocaleDateString("en-IN")}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Amount, Status and Completion Action */}
+                        <div className="sm:text-right">
+                          <p className="text-xl font-bold">
+                            {formatPaise(settlement.amountPaise)}
+                          </p>
+
+                          <span
+                            className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-semibold ${
+                              settlement.status === "completed"
+                                ? "bg-green-100 text-green-700"
+                                : "bg-yellow-100 text-yellow-700"
+                            }`}
+                          >
+                            {settlement.status.toUpperCase()}
+                          </span>
+
+                          {/* Complete Pending Settlement */}
+                          {settlement.status === "pending" && (
+                            <div className="mt-3">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCompleteSettlement(settlement._id)
+                                }
+                                disabled={completingSettlementId !== null}
+                                className="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                              >
+                                {completingSettlementId === settlement._id
+                                  ? "Completing..."
+                                  : "Mark as Completed"}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-6 border rounded-xl text-center">
+                  <p className="font-semibold">No settlements recorded yet.</p>
+
+                  <p className="text-sm text-gray-500 mt-1">
+                    Recorded payments will appear here.
+                  </p>
+                </div>
               )}
             </div>
 
