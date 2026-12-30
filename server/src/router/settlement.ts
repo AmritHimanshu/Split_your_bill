@@ -590,6 +590,7 @@ router.get(
           totalPaidPaise: number;
           totalSharePaise: number;
           expenseNetBalancePaise: number;
+          adjustedBalancePaise: number;
           paymentsSentPaise: number;
           paymentsReceivedPaise: number;
         }
@@ -604,6 +605,7 @@ router.get(
           totalPaidPaise: 0,
           totalSharePaise: 0,
           expenseNetBalancePaise: 0,
+          adjustedBalancePaise: 0,
           paymentsSentPaise: 0,
           paymentsReceivedPaise: 0,
         });
@@ -641,13 +643,21 @@ router.get(
         netBalancePaise: member.expenseNetBalancePaise,
       }));
 
-      // 9. Calculate adjusted balances using completed settlements.
+      // 9. Convert settlements into the utility's expected format.
+      const settlementRecords = settlements.map((settlement: any) => ({
+        fromMemberId: settlement.fromMemberId.toString(),
+        toMemberId: settlement.toMemberId.toString(),
+        amountPaise: settlement.amountPaise,
+        status: settlement.status,
+      }));
+
+      // 10. Calculate adjusted balances using completed settlements.
       const adjustedBalances = calculateAdjustedBalances(
         expenseBalances,
-        settlements,
+        settlementRecords,
       );
 
-      // 10. Validate adjusted balances.
+      // 11. Validate adjusted balances.
       const balanceMap = new Map(
         adjustedBalances.map(
           (member: {
@@ -698,33 +708,33 @@ router.get(
 
         memberMap.set(member.memberId, {
           ...member,
-          // Store adjusted balance for the response.
-          expenseNetBalancePaise: adjustedBalance,
+          // Store the adjusted balance separately from the expense balance.
+          adjustedBalancePaise: adjustedBalance,
         });
 
         totalAdjustedBalancePaise += adjustedBalance;
       }
 
-      // 11. Ensure the sum of all balances remains zero.
+      // 12. Ensure the sum of all balances remains zero.
       if (totalAdjustedBalancePaise !== 0) {
         return res.status(500).json({
           error: "Member balances are inconsistent",
         });
       }
 
-      // 12. Prepare final member response.
+      // 13. Prepare final member response.
       const members = Array.from(memberMap.values()).map((member) => ({
         memberId: member.memberId,
         name: member.name,
         totalPaidPaise: member.totalPaidPaise,
         totalSharePaise: member.totalSharePaise,
-        expenseNetBalancePaise: member.totalPaidPaise - member.totalSharePaise,
+        expenseNetBalancePaise: member.expenseNetBalancePaise,
         paymentsSentPaise: member.paymentsSentPaise,
         paymentsReceivedPaise: member.paymentsReceivedPaise,
-        adjustedBalancePaise: member.expenseNetBalancePaise,
+        adjustedBalancePaise: member.adjustedBalancePaise,
       }));
 
-      // 13. Return adjusted balances.
+      // 14. Return adjusted balances.
       return res.status(200).json({
         message: "Settlement-adjusted balances retrieved successfully",
         billId: bill._id,

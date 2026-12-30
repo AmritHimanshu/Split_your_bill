@@ -818,7 +818,16 @@ function BillPage() {
                   {/* Individual Member Balances */}
                   <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 2xl:grid-cols-3">
                     {expenseSummary.members.map((member: any) => {
+                      // Original balance from expense summary
                       const netBalance = member.netBalancePaise || 0;
+
+                      // Settlement-adjusted balance from adjusted balances API
+                      const adjustedMember = adjustedBalances?.members.find(
+                        (item) => item.memberId === member.memberId,
+                      );
+
+                      const adjustedNetBalance =
+                        adjustedMember?.adjustedBalancePaise ?? netBalance;
 
                       return (
                         <div
@@ -865,10 +874,10 @@ function BillPage() {
                             </div>
                           </div>
 
-                          {/* Net Balance */}
+                          {/* Original Expense Balance */}
                           <div className="border-t border-gray-100 bg-slate-50/70 px-5 py-4">
                             <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                              Net Balance
+                              Original Expense Balance
                             </p>
 
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -900,6 +909,55 @@ function BillPage() {
                                     : "Settled"}
                               </span>
                             </div>
+                          </div>
+
+                          {/* Settlement-Adjusted Balance */}
+                          <div className="border-t border-gray-100 bg-white px-5 py-4">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                              Current Outstanding Balance
+                            </p>
+
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                              <p
+                                className={`text-xl font-bold ${
+                                  adjustedNetBalance > 0
+                                    ? "text-emerald-600"
+                                    : adjustedNetBalance < 0
+                                      ? "text-red-600"
+                                      : "text-gray-700"
+                                }`}
+                              >
+                                {formatPaise(Math.abs(adjustedNetBalance))}
+                              </p>
+
+                              <span
+                                className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                                  adjustedNetBalance > 0
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : adjustedNetBalance < 0
+                                      ? "bg-red-50 text-red-700"
+                                      : "bg-gray-100 text-gray-600"
+                                }`}
+                              >
+                                {adjustedNetBalance > 0
+                                  ? "Should Receive"
+                                  : adjustedNetBalance < 0
+                                    ? "Owes"
+                                    : "Settled"}
+                              </span>
+                            </div>
+
+                            {adjustedMember && (
+                              <p className="mt-2 text-xs text-gray-500">
+                                Payments sent:{" "}
+                                {formatPaise(adjustedMember.paymentsSentPaise)}
+                                {" · "}
+                                Payments received:{" "}
+                                {formatPaise(
+                                  adjustedMember.paymentsReceivedPaise,
+                                )}
+                              </p>
+                            )}
                           </div>
                         </div>
                       );
