@@ -70,7 +70,7 @@ export type SettlementRecord = {
   toMemberId: string;
   toMemberName: string;
   amountPaise: number;
-  status: "pending" | "completed";
+  status: "pending" | "completed" | "cancelled";
   note: string;
   settlementDate: string;
   completedAt: string | null;
