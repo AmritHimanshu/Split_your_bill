@@ -37,7 +37,7 @@ const settlementSchema = new mongoose_1.default.Schema({
     },
     status: {
         type: String,
-        enum: ["pending", "completed"],
+        enum: ["pending", "completed", "cancelled"],
         default: "pending",
         required: true,
     },

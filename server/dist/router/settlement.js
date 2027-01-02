@@ -386,6 +386,77 @@ router.patch("/api/complete-settlement/:settlementId", authenticate, (req, res) 
         }
     }
 }));
+// CANCEL SETTLEMENT
+router.patch("/api/cancel-settlement/:settlementId", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { settlementId } = req.params;
+    try {
+        // 1. Validate settlement ID.
+        if (typeof settlementId !== "string" ||
+            !/^[0-9a-fA-F]{24}$/.test(settlementId)) {
+            return res.status(400).json({
+                error: "Invalid settlement ID",
+            });
+        }
+        // 2. Find settlement belonging to the logged-in user.
+        const settlement = yield Settlement.findOne({
+            _id: settlementId,
+            createdBy: req.userID,
+        });
+        if (!settlement) {
+            return res.status(404).json({
+                error: "Settlement not found",
+            });
+        }
+        // 3. Verify bill ownership.
+        const bill = yield Bill.findOne({
+            _id: settlement.billId,
+            createdBy: req.userID,
+        });
+        if (!bill) {
+            return res.status(404).json({
+                error: "Bill not found",
+            });
+        }
+        // 4. Only pending settlements can be cancelled.
+        if (settlement.status !== "pending") {
+            return res.status(409).json({
+                error: "Only pending settlements can be cancelled",
+                currentStatus: settlement.status,
+            });
+        }
+        // 5. Atomically change pending to cancelled.
+        const cancelledSettlement = yield Settlement.findOneAndUpdate({
+            _id: settlementId,
+            billId: bill._id,
+            createdBy: req.userID,
+            status: "pending",
+        }, {
+            $set: {
+                status: "cancelled",
+            },
+        }, {
+            new: true,
+            runValidators: true,
+        });
+        // 6. Handle concurrent cancellation/completion.
+        if (!cancelledSettlement) {
+            return res.status(409).json({
+                error: "Settlement could not be cancelled. It may already have been completed or cancelled.",
+            });
+        }
+        // 7. Return success response.
+        return res.status(200).json({
+            message: "Settlement cancelled successfully",
+            settlement: cancelledSettlement,
+        });
+    }
+    catch (error) {
+        console.error("/api/cancel-settlement:", error);
+        return res.status(503).json({
+            error: "Unable to cancel settlement. Please try again.",
+        });
+    }
+}));
 // GET SETTLEMENT-ADJUSTED BALANCES
 router.get("/api/get-adjusted-balances/:billId", authenticate, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { billId } = req.params;
@@ -623,9 +694,58 @@ router.get("/api/get-settlement-suggestions/:billId", authenticate, (req, res) =
             totalAdjustedBalancePaise !== 0) {
             throw new Error("Adjusted balances are inconsistent");
         }
-        // 10. Generate automatic settlement suggestions.
-        const suggestions = generateSettlementSuggestions(adjustedBalances);
-        // 11. Validate suggested amounts.
+        // 10. Prepare separate balances for suggestion generation.
+        // Actual adjusted balances must remain unchanged.
+        const suggestionBalances = adjustedBalances.map((member) => (Object.assign({}, member)));
+        const suggestionBalanceMap = new Map(suggestionBalances.map((member) => [member.memberId, member]));
+        // 11. Reserve amounts from existing pending settlements.
+        // Pending settlements do not affect actual balances,
+        // but they must not appear again as new suggestions.
+        const pendingSettlements = settlements.filter((settlement) => settlement.status === "pending");
+        for (const settlement of pendingSettlements) {
+            const fromMemberId = settlement.fromMemberId.toString();
+            const toMemberId = settlement.toMemberId.toString();
+            const sender = suggestionBalanceMap.get(fromMemberId);
+            const receiver = suggestionBalanceMap.get(toMemberId);
+            if (!sender ||
+                !receiver ||
+                !Number.isSafeInteger(settlement.amountPaise) ||
+                settlement.amountPaise <= 0) {
+                throw new Error("Invalid pending settlement data");
+            }
+            // Sender must owe money and receiver must be owed money.
+            if (sender.netBalancePaise >= 0 || receiver.netBalancePaise <= 0) {
+                return res.status(409).json({
+                    error: "A pending settlement no longer matches the current outstanding balances. Please cancel it before generating new suggestions.",
+                });
+            }
+            const maximumAllowedPaise = Math.min(-sender.netBalancePaise, receiver.netBalancePaise);
+            // Prevent pending payments from reserving more than
+            // the sender's debt or receiver's receivable.
+            if (settlement.amountPaise > maximumAllowedPaise) {
+                return res.status(409).json({
+                    error: "A pending settlement exceeds the current outstanding balance. Please cancel it before generating new suggestions.",
+                });
+            }
+            // Reserve the pending payment in suggestion calculations only.
+            sender.netBalancePaise += settlement.amountPaise;
+            receiver.netBalancePaise -= settlement.amountPaise;
+        }
+        // 12. Validate remaining suggestion balances.
+        let totalSuggestionBalancePaise = 0;
+        for (const member of suggestionBalances) {
+            if (!Number.isSafeInteger(member.netBalancePaise)) {
+                throw new Error("Invalid suggestion balance");
+            }
+            totalSuggestionBalancePaise += member.netBalancePaise;
+        }
+        if (!Number.isSafeInteger(totalSuggestionBalancePaise) ||
+            totalSuggestionBalancePaise !== 0) {
+            throw new Error("Suggestion balances are inconsistent");
+        }
+        // 13. Generate suggestions using remaining unreserved balances.
+        const suggestions = generateSettlementSuggestions(suggestionBalances);
+        // 14. Validate suggested amounts.
         let totalSuggestedPaise = 0;
         for (const suggestion of suggestions) {
             if (!Number.isSafeInteger(suggestion.amountPaise) ||
@@ -637,7 +757,7 @@ router.get("/api/get-settlement-suggestions/:billId", authenticate, (req, res) =
         if (!Number.isSafeInteger(totalSuggestedPaise)) {
             throw new Error("Total suggested amount is invalid");
         }
-        // 12. Return suggestions and balance information.
+        // 15. Return suggestions and balance information.
         return res.status(200).json({
             message: "Settlement suggestions generated successfully",
             billId: bill._id,
