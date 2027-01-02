@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { LOGIN } from "@/utils/Paths/paths";
 import { CREATE_EXPENSE, GET_SINGLE_BILL } from "@/utils/Apis/api";
+import { EXPENSE_CATEGORIES } from "@/utils/Constants/expenseCategories";
 
 import CloseIcon from "@mui/icons-material/Close";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
@@ -26,6 +27,7 @@ function Addexpenses() {
 
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("Other");
   const [paidBy, setPaidBy] = useState("");
   const [participantIds, setParticipantIds] = useState<string[]>([]);
   const [splitType, setSplitType] = useState<SplitType>("equal");
@@ -154,6 +156,14 @@ function Addexpenses() {
       newErrors.description = "Expense description is required.";
     }
 
+    if (
+      !EXPENSE_CATEGORIES.includes(
+        category as (typeof EXPENSE_CATEGORIES)[number],
+      )
+    ) {
+      newErrors.category = "Please select a valid expense category.";
+    }
+
     const amountPaise = toPaise(amount);
 
     if (!amount.trim()) {
@@ -221,6 +231,7 @@ function Addexpenses() {
     try {
       const payload: any = {
         description: description.trim(),
+        category,
         amount: (amountPaise! / 100).toFixed(2),
         paidBy,
         participantIds,
@@ -373,6 +384,40 @@ function Addexpenses() {
                       {errors.description}
                     </p>
                   )}
+                </div>
+
+                {/* Expense Category */}
+                <div>
+                  <label
+                    htmlFor="category"
+                    className="mb-2 block text-sm font-semibold text-slate-700"
+                  >
+                    Expense category
+                    <span className="ml-1 text-rose-500">*</span>
+                  </label>
+
+                  <select
+                    id="category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
+                  >
+                    {EXPENSE_CATEGORIES.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </select>
+
+                  {errors.category && (
+                    <p className="mt-2 text-xs font-medium text-rose-600">
+                      {errors.category}
+                    </p>
+                  )}
+
+                  <p className="mt-2 text-xs text-slate-400">
+                    Choose a category that best describes this expense.
+                  </p>
                 </div>
 
                 {/* Amount */}

@@ -6,6 +6,7 @@ const authenticate = require("../middleware/authenticate");
 
 const Bill = require("../model/billSchema");
 const Expense = require("../model/expenseSchema");
+const { EXPENSE_CATEGORIES } = require("../model/expenseSchema");
 
 const { parseRupeesToPaise } = require("../utils/amountUtils");
 
@@ -18,6 +19,7 @@ router.post(
 
     const {
       description,
+      category,
       amount,
       paidBy,
       participantIds,
@@ -45,7 +47,19 @@ router.post(
         });
       }
 
-      // 3. Validate amount.
+      // 3. Validate expense category.
+      const normalizedCategory = category ?? "Other";
+
+      if (
+        typeof normalizedCategory !== "string" ||
+        !EXPENSE_CATEGORIES.includes(normalizedCategory)
+      ) {
+        return res.status(400).json({
+          error: "Please provide a valid expense category",
+        });
+      }
+
+      // 4. Validate amount.
       const amountPaise = parseRupeesToPaise(amount);
 
       if (amountPaise === null) {
@@ -55,14 +69,14 @@ router.post(
         });
       }
 
-      // 4. Validate payer ID.
+      // 5. Validate payer ID.
       if (typeof paidBy !== "string" || !/^[0-9a-fA-F]{24}$/.test(paidBy)) {
         return res.status(400).json({
           error: "Please select a valid payer",
         });
       }
 
-      // 5. Validate participant IDs.
+      // 6. Validate participant IDs.
       if (
         !Array.isArray(participantIds) ||
         participantIds.length === 0 ||
@@ -89,14 +103,14 @@ router.post(
         });
       }
 
-      // 6. Validate split type.
+      // 7. Validate split type.
       if (splitType !== "equal" && splitType !== "custom") {
         return res.status(400).json({
           error: "Invalid split type",
         });
       }
 
-      // 7. Validate expense date.
+      // 8. Validate expense date.
       if (typeof expenseDate !== "string" || !expenseDate.trim()) {
         return res.status(400).json({
           error: "Please provide a valid expense date",
@@ -111,7 +125,7 @@ router.post(
         });
       }
 
-      // 8. Find the bill belonging to the logged-in user.
+      // 9. Find the bill belonging to the logged-in user.
       const bill = await Bill.findOne({
         _id: billId,
         createdBy: req.userID,
@@ -123,7 +137,7 @@ router.post(
         });
       }
 
-      // 9. Find payer in bill members.
+      // 10. Find payer in bill members.
       const normalizedPaidBy = paidBy.toLowerCase();
 
       const payer = bill.members.find(
@@ -137,7 +151,7 @@ router.post(
         });
       }
 
-      // 10. Find all participants in bill members.
+      // 11. Find all participants in bill members.
       const participants = normalizedParticipantIds.map((memberId: string) =>
         bill.members.find(
           (member: any) => member._id.toString().toLowerCase() === memberId,
@@ -150,7 +164,7 @@ router.post(
         });
       }
 
-      // 11. Calculate participant shares.
+      // 12. Calculate participant shares.
       let calculatedShares: number[] = [];
 
       if (splitType === "equal") {
@@ -232,7 +246,7 @@ router.post(
         }
       }
 
-      // 12. Prepare participants using names stored in the bill.
+      // 13. Prepare participants using names stored in the bill.
       const expenseParticipants = participants.map(
         (member: any, index: number) => ({
           memberId: member._id,
@@ -241,10 +255,11 @@ router.post(
         }),
       );
 
-      // 13. Create expense.
+      // 14. Create expense.
       const newExpense = new Expense({
         billId: bill._id,
         description: description.trim(),
+        category: normalizedCategory,
         amountPaise,
         paidBy: {
           memberId: payer._id,
@@ -374,6 +389,7 @@ router.put(
 
     const {
       description,
+      category,
       amount,
       paidBy,
       participantIds,
@@ -404,7 +420,19 @@ router.put(
         });
       }
 
-      // 3. Validate amount.
+      // 3. Validate expense category.
+      const normalizedCategory = category ?? "Other";
+
+      if (
+        typeof normalizedCategory !== "string" ||
+        !EXPENSE_CATEGORIES.includes(normalizedCategory)
+      ) {
+        return res.status(400).json({
+          error: "Please provide a valid expense category",
+        });
+      }
+
+      // 4. Validate amount.
       const amountPaise = parseRupeesToPaise(amount);
 
       if (amountPaise === null) {
@@ -414,14 +442,14 @@ router.put(
         });
       }
 
-      // 4. Validate payer ID.
+      // 5. Validate payer ID.
       if (typeof paidBy !== "string" || !/^[0-9a-fA-F]{24}$/.test(paidBy)) {
         return res.status(400).json({
           error: "Please select a valid payer",
         });
       }
 
-      // 5. Validate participant IDs.
+      // 6. Validate participant IDs.
       if (
         !Array.isArray(participantIds) ||
         participantIds.length === 0 ||
@@ -448,14 +476,14 @@ router.put(
         });
       }
 
-      // 6. Validate split type.
+      // 7. Validate split type.
       if (splitType !== "equal" && splitType !== "custom") {
         return res.status(400).json({
           error: "Invalid split type",
         });
       }
 
-      // 7. Validate expense date.
+      // 8. Validate expense date.
       if (typeof expenseDate !== "string" || !expenseDate.trim()) {
         return res.status(400).json({
           error: "Please provide a valid expense date",
@@ -470,7 +498,7 @@ router.put(
         });
       }
 
-      // 8. Find expense belonging to the logged-in user.
+      // 9. Find expense belonging to the logged-in user.
       const expense = await Expense.findOne({
         _id: expenseId,
         createdBy: req.userID,
@@ -482,7 +510,7 @@ router.put(
         });
       }
 
-      // 9. Find the associated bill belonging to the logged-in user.
+      // 10. Find the associated bill belonging to the logged-in user.
       const bill = await Bill.findOne({
         _id: expense.billId,
         createdBy: req.userID,
@@ -494,7 +522,7 @@ router.put(
         });
       }
 
-      // 10. Find payer in bill members.
+      // 11. Find payer in bill members.
       const normalizedPaidBy = paidBy.toLowerCase();
 
       const payer = bill.members.find(
@@ -508,7 +536,7 @@ router.put(
         });
       }
 
-      // 11. Find all participants in bill members.
+      // 12. Find all participants in bill members.
       const participants = normalizedParticipantIds.map((memberId: string) =>
         bill.members.find(
           (member: any) => member._id.toString().toLowerCase() === memberId,
@@ -521,7 +549,7 @@ router.put(
         });
       }
 
-      // 12. Calculate participant shares.
+      // 13. Calculate participant shares.
       let calculatedShares: number[] = [];
 
       if (splitType === "equal") {
@@ -614,6 +642,7 @@ router.put(
 
       // 14. Update expense fields.
       expense.description = description.trim();
+      expense.category = normalizedCategory;
       expense.amountPaise = amountPaise;
       expense.paidBy = {
         memberId: payer._id,
@@ -695,10 +724,7 @@ router.get(
 
     try {
       // 1. Validate bill ID.
-      if (
-        typeof billId !== "string" ||
-        !/^[0-9a-fA-F]{24}$/.test(billId)
-      ) {
+      if (typeof billId !== "string" || !/^[0-9a-fA-F]{24}$/.test(billId)) {
         return res.status(400).json({
           error: "Invalid bill ID",
         });
@@ -762,8 +788,7 @@ router.get(
           const participantSummary = memberSummary.get(participantId);
 
           if (participantSummary) {
-            participantSummary.totalSharePaise +=
-              participant.sharePaise;
+            participantSummary.totalSharePaise += participant.sharePaise;
           }
         }
       }
@@ -771,8 +796,7 @@ router.get(
       // 6. Calculate net balance for each member.
       const members = Array.from(memberSummary.values()).map((member) => ({
         ...member,
-        netBalancePaise:
-          member.totalPaidPaise - member.totalSharePaise,
+        netBalancePaise: member.totalPaidPaise - member.totalSharePaise,
       }));
 
       // 7. Calculate overall totals.
@@ -803,6 +827,5 @@ router.get(
     }
   },
 );
-
 
 module.exports = router;

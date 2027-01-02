@@ -8,6 +8,7 @@ import {
   GET_SINGLE_EXPENSE,
   UPDATE_EXPENSE,
 } from "@/utils/Apis/api";
+import { EXPENSE_CATEGORIES } from "@/utils/Constants/expenseCategories";
 
 import Sidebar from "@/pages/components/Sidebar";
 import Message from "@/pages/components/Message";
@@ -59,6 +60,7 @@ function EditExpense() {
 
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("Other");
   const [paidBy, setPaidBy] = useState("");
   const [participantIds, setParticipantIds] = useState<string[]>([]);
   const [splitType, setSplitType] = useState<"equal" | "custom">("equal");
@@ -75,6 +77,7 @@ function EditExpense() {
 
   const [errors, setErrors] = useState({
     description: "",
+    category: "",
     amount: "",
     paidBy: "",
     participants: "",
@@ -149,6 +152,11 @@ function EditExpense() {
 
         setDescription(expense.description);
         setAmount((expense.amountPaise / 100).toFixed(2));
+        setCategory(
+          EXPENSE_CATEGORIES.includes(expense.category)
+            ? expense.category
+            : "Other",
+        );
         setPaidBy(expense.paidBy.memberId);
 
         const selectedParticipants = expense.participants.map(
@@ -239,6 +247,7 @@ function EditExpense() {
 
     const newErrors = {
       description: "",
+      category: "",
       amount: "",
       paidBy: "",
       participants: "",
@@ -250,6 +259,15 @@ function EditExpense() {
 
     if (!description.trim()) {
       newErrors.description = "Description is required.";
+      hasError = true;
+    }
+
+    if (
+      !EXPENSE_CATEGORIES.includes(
+        category as (typeof EXPENSE_CATEGORIES)[number],
+      )
+    ) {
+      newErrors.category = "Please select a valid expense category.";
       hasError = true;
     }
 
@@ -317,6 +335,7 @@ function EditExpense() {
     try {
       const payload: any = {
         description: description.trim(),
+        category,
         amount: (amountPaise / 100).toFixed(2),
         paidBy,
         participantIds,
@@ -447,6 +466,39 @@ function EditExpense() {
                         {errors.description}
                       </p>
                     )}
+                  </div>
+
+                  {/* CATEGORY */}
+                  <div>
+                    <label
+                      htmlFor="category"
+                      className="mb-2 block text-sm font-semibold text-slate-700"
+                    >
+                      Expense category
+                    </label>
+
+                    <select
+                      id="category"
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10"
+                    >
+                      {EXPENSE_CATEGORIES.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </select>
+
+                    {errors.category && (
+                      <p className="mt-2 text-xs text-red-500">
+                        {errors.category}
+                      </p>
+                    )}
+
+                    <p className="mt-2 text-xs text-slate-400">
+                      Choose the category that best describes this expense.
+                    </p>
                   </div>
 
                   {/* AMOUNT */}

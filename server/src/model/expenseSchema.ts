@@ -2,6 +2,19 @@ import mongoose from "mongoose";
 
 const { ObjectId } = mongoose.Schema.Types;
 
+export const EXPENSE_CATEGORIES = [
+  "Food & Dining",
+  "Groceries",
+  "Transportation",
+  "Accommodation",
+  "Shopping",
+  "Entertainment",
+  "Utilities",
+  "Healthcare",
+  "Travel",
+  "Other",
+] as const;
+
 // Individual participant and their share
 const participantSchema = new mongoose.Schema(
   {
@@ -57,6 +70,13 @@ const expenseSchema = new mongoose.Schema(
       required: true,
       trim: true,
       maxlength: 200,
+    },
+
+    category: {
+      type: String,
+      enum: EXPENSE_CATEGORIES,
+      default: "Other",
+      required: true,
     },
 
     amountPaise: {
