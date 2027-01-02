@@ -13,6 +13,7 @@ import {
   CREATE_SETTLEMENT,
   GET_SETTLEMENTS,
   COMPLETE_SETTLEMENT,
+  CANCEL_SETTLEMENT,
 } from "@/utils/Apis/api";
 
 import type {
@@ -62,6 +63,9 @@ function BillPage() {
   const [isSettlementsLoading, setIsSettlementsLoading] = useState(false);
   // Track the settlement currently being completed
   const [completingSettlementId, setCompletingSettlementId] = useState<
+    string | null
+  >(null);
+  const [isProcessingSettlement, setIsProcessingSettlement] = useState<
     string | null
   >(null);
   // Create Settlement Form
@@ -480,40 +484,44 @@ function BillPage() {
       setSettlementNote("");
       setSettlementDate(new Date().toISOString().split("T")[0]);
 
-      // Refresh adjusted balances and suggestions
-      const [balanceRes, suggestionRes] = await Promise.all([
+      // Refresh settlement history, adjusted balances and suggestions
+      const [settlementRes, balanceRes, suggestionRes] = await Promise.all([
+        fetch(`${BASE_URL}/${GET_SETTLEMENTS}/${id}`, {
+          method: "GET",
+          credentials: "include",
+        }),
         fetch(`${BASE_URL}/${GET_ADJUSTED_BALANCES}/${id}`, {
           method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-          },
           credentials: "include",
         }),
         fetch(`${BASE_URL}/${GET_SETTLEMENT_SUGGESTIONS}/${id}`, {
           method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-          },
           credentials: "include",
         }),
       ]);
 
-      if (balanceRes.status === 401 || suggestionRes.status === 401) {
+      if (
+        settlementRes.status === 401 ||
+        balanceRes.status === 401 ||
+        suggestionRes.status === 401
+      ) {
         router.push(LOGIN);
         return;
       }
 
-      if (!balanceRes.ok || !suggestionRes.ok) {
+      if (!settlementRes.ok || !balanceRes.ok || !suggestionRes.ok) {
         throw new Error(
           "Settlement was recorded, but refreshing the data failed. Please reload the page.",
         );
       }
 
-      const [balanceData, suggestionData] = await Promise.all([
+      const [settlementData, balanceData, suggestionData] = await Promise.all([
+        settlementRes.json(),
         balanceRes.json(),
         suggestionRes.json(),
       ]);
 
+      setSettlements(settlementData.settlements || []);
       setAdjustedBalances(balanceData);
       setSettlementSuggestions(suggestionData);
     } catch (error) {
@@ -619,6 +627,84 @@ function BillPage() {
       });
     } finally {
       setCompletingSettlementId(null);
+    }
+  };
+
+  const handleCancelSettlement = async (settlementId: string) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to cancel this pending settlement? The amount will become available in automatic settlement suggestions again.",
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setIsProcessingSettlement(settlementId);
+
+      const response = await fetch(
+        `${BASE_URL}/${CANCEL_SETTLEMENT}/${settlementId}`,
+        {
+          method: "PATCH",
+          credentials: "include",
+        },
+      );
+
+      if (response.status === 401) {
+        router.push(LOGIN);
+        return;
+      }
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to cancel settlement.");
+      }
+
+      // Refresh settlement history, adjusted balances and suggestions.
+      const [settlementRes, balanceRes, suggestionRes] = await Promise.all([
+        fetch(`${BASE_URL}/${GET_SETTLEMENTS}/${id}`, {
+          method: "GET",
+          credentials: "include",
+        }),
+        fetch(`${BASE_URL}/${GET_ADJUSTED_BALANCES}/${id}`, {
+          method: "GET",
+          credentials: "include",
+        }),
+        fetch(`${BASE_URL}/${GET_SETTLEMENT_SUGGESTIONS}/${id}`, {
+          method: "GET",
+          credentials: "include",
+        }),
+      ]);
+
+      if (
+        settlementRes.status === 401 ||
+        balanceRes.status === 401 ||
+        suggestionRes.status === 401
+      ) {
+        router.push(LOGIN);
+        return;
+      }
+
+      if (!settlementRes.ok || !balanceRes.ok || !suggestionRes.ok) {
+        throw new Error(
+          "Settlement was cancelled, but refreshing the data failed. Please reload the page.",
+        );
+      }
+
+      const [settlementData, balanceData, suggestionData] = await Promise.all([
+        settlementRes.json(),
+        balanceRes.json(),
+        suggestionRes.json(),
+      ]);
+
+      setSettlements(settlementData.settlements || []);
+      setAdjustedBalances(balanceData);
+      setSettlementSuggestions(suggestionData);
+    } catch (error: any) {
+      alert(
+        error.message || "Something went wrong while cancelling settlement.",
+      );
+    } finally {
+      setIsProcessingSettlement(null);
     }
   };
 
@@ -1160,6 +1246,126 @@ function BillPage() {
                                 </button>
                               </div>
                             </div>
+
+                            {/* Create Settlement Form */}
+                            {selectedSuggestion?.fromMemberId ===
+                              suggestion.fromMemberId &&
+                              selectedSuggestion?.toMemberId ===
+                                suggestion.toMemberId && (
+                                <div className="mt-6 border-t border-gray-200 pt-6">
+                                  <div className="flex items-center justify-between mb-6">
+                                    <h2 className="text-xl font-semibold">
+                                      Record Settlement
+                                    </h2>
+
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedSuggestion(null)
+                                      }
+                                      className="text-gray-500 hover:text-red-500 text-xl"
+                                    >
+                                      &times;
+                                    </button>
+                                  </div>
+
+                                  {/* Payment Participants */}
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+                                    <div>
+                                      <label className="block text-sm font-medium mb-2">
+                                        Paid By
+                                      </label>
+
+                                      <input
+                                        type="text"
+                                        value={
+                                          selectedSuggestion.fromMemberName
+                                        }
+                                        disabled
+                                        className="w-full p-3 border rounded-lg bg-gray-100"
+                                      />
+                                    </div>
+
+                                    <div>
+                                      <label className="block text-sm font-medium mb-2">
+                                        Paid To
+                                      </label>
+
+                                      <input
+                                        type="text"
+                                        value={selectedSuggestion.toMemberName}
+                                        disabled
+                                        className="w-full p-3 border rounded-lg bg-gray-100"
+                                      />
+                                    </div>
+                                  </div>
+
+                                  {/* Amount */}
+                                  <div className="mb-5">
+                                    <label className="block text-sm font-medium mb-2">
+                                      Settlement Amount (₹)
+                                    </label>
+
+                                    <input
+                                      type="number"
+                                      min="0.01"
+                                      step="0.01"
+                                      value={settlementAmount}
+                                      onChange={(e) =>
+                                        setSettlementAmount(e.target.value)
+                                      }
+                                      placeholder="Enter settlement amount"
+                                      className="w-full p-3 border rounded-lg"
+                                    />
+                                  </div>
+
+                                  {/* Settlement Date */}
+                                  <div className="mb-5">
+                                    <label className="block text-sm font-medium mb-2">
+                                      Settlement Date
+                                    </label>
+
+                                    <input
+                                      type="date"
+                                      value={settlementDate}
+                                      onChange={(e) =>
+                                        setSettlementDate(e.target.value)
+                                      }
+                                      className="w-full p-3 border rounded-lg"
+                                    />
+                                  </div>
+
+                                  {/* Note */}
+                                  <div className="mb-6">
+                                    <label className="block text-sm font-medium mb-2">
+                                      Note (Optional)
+                                    </label>
+
+                                    <textarea
+                                      value={settlementNote}
+                                      onChange={(e) =>
+                                        setSettlementNote(e.target.value)
+                                      }
+                                      placeholder="E.g. Paid through UPI"
+                                      rows={3}
+                                      maxLength={300}
+                                      className="w-full p-3 border rounded-lg resize-none"
+                                    />
+                                  </div>
+
+                                  {/* Submit */}
+                                  <button
+                                    type="button"
+                                    onClick={handleCreateSettlement}
+                                    disabled={isCreatingSettlement}
+                                    className="w-full sm:w-auto px-6 py-3 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                                  >
+                                    {isCreatingSettlement
+                                      ? "Recording..."
+                                      : "Record Settlement"}
+                                  </button>
+                                </div>
+                              )}
                           </div>
                         ),
                       )}
@@ -1179,109 +1385,6 @@ function BillPage() {
                 </p>
               )}
             </div>
-
-            {/* Create Settlement Form */}
-            {selectedSuggestion && (
-              <div className="mt-8 p-6 border rounded-xl shadow-sm">
-                <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-semibold">Record Settlement</h2>
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSuggestion(null)}
-                    className="text-gray-500 hover:text-red-500 text-xl"
-                  >
-                    &times;
-                  </button>
-                </div>
-
-                {/* Payment Participants */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
-                  <div>
-                    <label className="block text-sm font-medium mb-2">
-                      Paid By
-                    </label>
-
-                    <input
-                      type="text"
-                      value={selectedSuggestion.fromMemberName}
-                      disabled
-                      className="w-full p-3 border rounded-lg bg-gray-100"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-2">
-                      Paid To
-                    </label>
-
-                    <input
-                      type="text"
-                      value={selectedSuggestion.toMemberName}
-                      disabled
-                      className="w-full p-3 border rounded-lg bg-gray-100"
-                    />
-                  </div>
-                </div>
-
-                {/* Amount */}
-                <div className="mb-5">
-                  <label className="block text-sm font-medium mb-2">
-                    Settlement Amount (₹)
-                  </label>
-
-                  <input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={settlementAmount}
-                    onChange={(e) => setSettlementAmount(e.target.value)}
-                    placeholder="Enter settlement amount"
-                    className="w-full p-3 border rounded-lg"
-                  />
-                </div>
-
-                {/* Settlement Date */}
-                <div className="mb-5">
-                  <label className="block text-sm font-medium mb-2">
-                    Settlement Date
-                  </label>
-
-                  <input
-                    type="date"
-                    value={settlementDate}
-                    onChange={(e) => setSettlementDate(e.target.value)}
-                    className="w-full p-3 border rounded-lg"
-                  />
-                </div>
-
-                {/* Note */}
-                <div className="mb-6">
-                  <label className="block text-sm font-medium mb-2">
-                    Note (Optional)
-                  </label>
-
-                  <textarea
-                    value={settlementNote}
-                    onChange={(e) => setSettlementNote(e.target.value)}
-                    placeholder="E.g. Paid through UPI"
-                    rows={3}
-                    maxLength={300}
-                    className="w-full p-3 border rounded-lg resize-none"
-                  />
-                </div>
-
-                {/* Submit Button - API integration comes next */}
-                <button
-                  type="button"
-                  onClick={handleCreateSettlement}
-                  disabled={isCreatingSettlement}
-                  className="w-full sm:w-auto px-6 py-3 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {isCreatingSettlement ? "Recording..." : "Record Settlement"}
-                </button>
-              </div>
-            )}
 
             {/* Settlement History */}
             <div className="mt-10">
@@ -1364,18 +1467,35 @@ function BillPage() {
 
                           {/* Complete Pending Settlement */}
                           {settlement.status === "pending" && (
-                            <div className="mt-3">
+                            <div className="flex flex-wrap gap-2">
                               <button
-                                type="button"
                                 onClick={() =>
                                   handleCompleteSettlement(settlement._id)
                                 }
-                                disabled={completingSettlementId !== null}
-                                className="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                                disabled={
+                                  completingSettlementId !== null ||
+                                  isProcessingSettlement !== null
+                                }
+                                className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 {completingSettlementId === settlement._id
                                   ? "Completing..."
                                   : "Mark as Completed"}
+                              </button>
+
+                              <button
+                                onClick={() =>
+                                  handleCancelSettlement(settlement._id)
+                                }
+                                disabled={
+                                  completingSettlementId !== null ||
+                                  isProcessingSettlement !== null
+                                }
+                                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {isProcessingSettlement === settlement._id
+                                  ? "Cancelling..."
+                                  : "Cancel"}
                               </button>
                             </div>
                           )}

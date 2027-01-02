@@ -15,3 +15,4 @@ export const GET_SETTLEMENT_SUGGESTIONS = "api/get-settlement-suggestions";
 export const CREATE_SETTLEMENT = "api/create-settlement";
 export const GET_SETTLEMENTS = "api/get-settlements";
 export const COMPLETE_SETTLEMENT = "api/complete-settlement";
+export const CANCEL_SETTLEMENT = "api/cancel-settlement";
